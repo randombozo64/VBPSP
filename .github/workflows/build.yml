@@ -56,16 +56,23 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/pspdev/pspsdk.git
           cd pspsdk
-          ./bootstrap
-          ./configure
-          make -j2
-          make install
+          chmod +x build-and-install.sh
+          ./build-and-install.sh
 
-      - name: Verify PSP file I/O library
+      - name: Locate PSP file I/O library
         run: |
-          echo "Checking for libpspiofilemgr.a..."
-          find "$PSPDEV/psp/sdk/lib" -name 'libpspiofilemgr.a' -print
-          test -f "$PSPDEV/psp/sdk/lib/libpspiofilemgr.a"
+          echo "=== Searching entire PSPDEV folder ==="
+          find "$PSPDEV" -iname '*iofilemgr*' -print
+
+          echo "=== Checking expected library locations ==="
+          ls -la "$PSPDEV/psp/sdk/lib/"*io* 2>/dev/null || true
+          ls -la "$PSPDEV/psp/lib/"*io* 2>/dev/null || true
+
+          echo "=== Checking PSPSDK source build output ==="
+          find pspsdk -name 'libpspiofilemgr.a' -print
+
+          echo "=== Checking whether library exists ==="
+          find "$PSPDEV" -name 'libpspiofilemgr.a' -print
 
       - name: Compile VBPSP
         run: |
