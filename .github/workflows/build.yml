@@ -37,6 +37,11 @@ jobs:
             exit 1
           fi
           echo "$(dirname "$COMPILER")" >> "$GITHUB_PATH"
+          
+      - name: Install PSP libraries
+        run: |
+          sudo env PSPDEV=/opt/pspdev PATH="/opt/pspdev/bin:$PATH" psp-pacman -Sy
+          sudo env PSPDEV=/opt/pspdev PATH="/opt/pspdev/bin:$PATH" psp-pacman -S --noconfirm psp-libraries
 
       - name: Verify PSPDEV
         run: |
