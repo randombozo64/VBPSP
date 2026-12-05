@@ -20,10 +20,12 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install basic dependencies
+      - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential curl ca-certificates tar
+          sudo apt-get install -y \
+            build-essential curl ca-certificates tar git \
+            autoconf automake libtool zlib1g-dev
 
       - name: Download PSPDEV
         run: |
@@ -31,54 +33,39 @@ jobs:
           sudo mkdir -p /opt
           sudo tar -xzf pspdev.tar.gz -C /opt
 
-      - name: Find PSP compiler
-        run: |
-          COMPILER=$(find /opt -type f -name psp-gcc | head -n 1)
-          if [ -z "$COMPILER" ]; then
-            echo "PSP compiler was not found!"
-            find /opt -maxdepth 4 -type f | head -100
-            exit 1
-          fi
-          echo "$(dirname "$COMPILER")" >> "$GITHUB_PATH"
-          
       - name: Set up PSPDEV environment
         run: |
           echo "PSPDEV=/opt/pspdev" >> "$GITHUB_ENV"
           echo "/opt/pspdev/bin" >> "$GITHUB_PATH"
+
+      - name: Find PSP compiler
+        run: |
+          COMPILER=$(find /opt/pspdev -type f -name psp-gcc | head -n 1)
+          if [ -z "$COMPILER" ]; then
+            echo "PSP compiler was not found!"
+            exit 1
+          fi
+          echo "$(dirname "$COMPILER")" >> "$GITHUB_PATH"
 
       - name: Install PSP libraries
         run: |
           psp-pacman -Sy
           psp-pacman -S --noconfirm psp-libraries
 
-      - name: Verify PSPDEV libraries
+      - name: Build and install standard PSPSDK
         run: |
-          echo "PSPDEV=$PSPDEV"
-          find "$PSPDEV/psp" -name 'libpspiofilemgr.a' -print
-          
-      - name: Diagnose PSP libraries
+          git clone --depth 1 https://github.com/pspdev/pspsdk.git
+          cd pspsdk
+          ./bootstrap
+          ./configure
+          make -j2
+          make install
+
+      - name: Verify PSP file I/O library
         run: |
-          export PSPDEV=/opt/pspdev
-          export PATH="$PSPDEV/bin:$PATH"
-
-          echo "=== PSPDEV location ==="
-          psp-config --pspdev-path || true
-
-          echo "=== Installed packages ==="
-          psp-pacman -Q || true
-          
-          echo "=== Search for standard PSP SDK packages ==="
-          psp-pacman -Ss pspsdk || true
-          psp-pacman -Ss pspiofilemgr || true
-
-          echo "=== Search for I/O library package ==="
-          psp-pacman -Ss pspiofilemgr || true
-
-          echo "=== SDK library directory ==="
-          ls -la "$PSPDEV/psp/sdk/lib" || true
-
-          echo "=== Find all matching files ==="
-          find "$PSPDEV" -iname '*iofilemgr*' -print || true
+          echo "Checking for libpspiofilemgr.a..."
+          find "$PSPDEV/psp/sdk/lib" -name 'libpspiofilemgr.a' -print
+          test -f "$PSPDEV/psp/sdk/lib/libpspiofilemgr.a"
 
       - name: Compile VBPSP
         run: |
