@@ -66,6 +66,10 @@ jobs:
 
           echo "=== Installed packages ==="
           psp-pacman -Q || true
+          
+          echo "=== Search for standard PSP SDK packages ==="
+          psp-pacman -Ss pspsdk || true
+          psp-pacman -Ss pspiofilemgr || true
 
           echo "=== Search for I/O library package ==="
           psp-pacman -Ss pspiofilemgr || true
