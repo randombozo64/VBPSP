@@ -1,0 +1,46 @@
+
+name: Build VBPSP for PSP
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkgconf libreadline8 libusb-0.1-4 libgpgme11 libarchive-tools fakeroot wget curl unzip
+
+      - name: Install PSPDEV
+        run: |
+          curl -fL https://github.com/pspdev/pspdev/releases/latest/download/pspdev-ubuntu-latest-x86_64.tar.gz -o pspdev.tar.gz
+          sudo mkdir -p /opt
+          sudo tar -xzf pspdev.tar.gz -C /opt
+          echo "/opt/pspdev/bin" >> "$GITHUB_PATH"
+
+      - name: Verify compiler
+        run: |
+          psp-gcc --version
+          psp-g++ --version
+
+      - name: Build
+        run: |
+          make clean || true
+          make
+          test -s EBOOT.PBP
+
+      - name: Upload EBOOT
+        uses: actions/upload-artifact@v4
+        with:
+          name: VBPSP-EBOOT
+          path: EBOOT.PBP
