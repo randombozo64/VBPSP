@@ -12,34 +12,43 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install dependencies
+      - name: Install basic dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake pkgconf libreadline8 libusb-0.1-4 libgpgme11 libarchive-tools fakeroot wget curl unzip
+          sudo apt-get install -y build-essential curl ca-certificates tar
 
-      - name: Install PSPDEV
+      - name: Download PSPDEV
         run: |
           curl -fL https://github.com/pspdev/pspdev/releases/latest/download/pspdev-ubuntu-latest-x86_64.tar.gz -o pspdev.tar.gz
           sudo mkdir -p /opt
           sudo tar -xzf pspdev.tar.gz -C /opt
-          echo "/opt/pspdev/bin" >> "$GITHUB_PATH"
 
-      - name: Verify compiler
+      - name: Find PSP compiler
+        run: |
+          COMPILER=$(find /opt -type f -name psp-gcc | head -n 1)
+          if [ -z "$COMPILER" ]; then
+            echo "PSP compiler was not found!"
+            find /opt -maxdepth 4 -type f | head -100
+            exit 1
+          fi
+          echo "$(dirname "$COMPILER")" >> "$GITHUB_PATH"
+
+      - name: Verify PSPDEV
         run: |
           psp-gcc --version
-          psp-g++ --version
 
-      - name: Build
+      - name: Compile VBPSP
         run: |
           make clean || true
           make
           test -s EBOOT.PBP
 
-      - name: Upload EBOOT
+      - name: Upload PSP executable
         uses: actions/upload-artifact@v4
         with:
           name: VBPSP-EBOOT
