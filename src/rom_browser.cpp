@@ -5,6 +5,11 @@
 #include <pspiofilemgr.h>
 #include <cstdio>
 #include <cstring>
+#include <strings.h>  // strcasecmp
+
+#ifndef FIO_ATTR_DIRECTORY
+#define FIO_ATTR_DIRECTORY 0x10
+#endif
 
 struct Entry { char name[128]; bool dir; };
 static Entry entries[256];
