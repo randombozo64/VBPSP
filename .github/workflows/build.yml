@@ -38,10 +38,21 @@ jobs:
           fi
           echo "$(dirname "$COMPILER")" >> "$GITHUB_PATH"
           
+      - name: Set up PSPDEV environment
+        run: |
+          echo "PSPDEV=/opt/pspdev" >> "$GITHUB_ENV"
+          echo "/opt/pspdev/bin" >> "$GITHUB_PATH"
+
       - name: Install PSP libraries
         run: |
-          sudo env PSPDEV=/opt/pspdev PATH="/opt/pspdev/bin:$PATH" psp-pacman -Sy
-          sudo env PSPDEV=/opt/pspdev PATH="/opt/pspdev/bin:$PATH" psp-pacman -S --noconfirm psp-libraries
+          psp-pacman -Sy
+          psp-pacman -S --noconfirm psp-libraries
+
+      - name: Verify PSPDEV libraries
+        run: |
+          echo "PSPDEV=$PSPDEV"
+          find "$PSPDEV/psp" -name 'libpspiofilemgr.a' -print
+
 
       - name: Verify PSPDEV
         run: |
