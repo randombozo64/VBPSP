@@ -61,6 +61,22 @@ jobs:
         run: |
           psp-gcc --version
 
+      - name: Install and verify PSP libraries
+        run: |
+          export PSPDEV=/opt/pspdev
+          export PATH="$PSPDEV/bin:$PATH"
+
+          psp-pacman -Syu --noconfirm
+          psp-pacman -S --needed --noconfirm psp-libraries
+
+          echo "Searching for PSP file I/O library..."
+          find "$PSPDEV" -name 'libpspiofilemgr*' -print
+
+          if ! find "$PSPDEV" -name 'libpspiofilemgr.a' | grep -q .; then
+            echo "ERROR: Static PSP I/O library is missing."
+            exit 1
+          fi
+
       - name: Compile VBPSP
         run: |
           make clean || true
