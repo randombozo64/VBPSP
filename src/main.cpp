@@ -1,1 +1,97 @@
-// source
+#include <pspkernel.h>
+#include <pspdebug.h>
+#include <pspctrl.h>
+#include <psppower.h>
+#include <pspiofilemgr.h>
+#include <cstdio>
+#include <cstring>
+#include "rom_browser.h"
+#include "vb_core.h"
+
+PSP_MODULE_INFO("VBPSP", 0, 1, 0);
+PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
+
+static int g_frameskip = 1;
+static bool g_swap = false;
+static int g_clock = 333;
+
+static void wait_release()
+{
+    SceCtrlData pad;
+    do { sceCtrlReadBufferPositive(&pad, 1); sceKernelDelayThread(16000); }
+    while (pad.Buttons);
+}
+
+static void draw_menu(int selected)
+{
+    pspDebugScreenSetBackColor(0xFF080808);
+    pspDebugScreenSetTextColor(0xFFEEEEEE);
+    pspDebugScreenClear();
+    pspDebugScreenSetXY(7, 2);
+    pspDebugScreenSetTextColor(0xFF3030FF);
+    pspDebugScreenPrintf("VIRTUAL BOY PSP");
+    pspDebugScreenSetTextColor(0xFFAAAAAA);
+    pspDebugScreenSetXY(7, 3);
+    pspDebugScreenPrintf("PSP-3000 / ARK-5 edition");
+    const char *items[] = {"Load ROM", "Frame skip", "Swap display", "CPU clock", "About / Exit"};
+    for (int i=0; i<5; ++i) {
+        pspDebugScreenSetXY(8, 7+i*2);
+        pspDebugScreenSetTextColor(i == selected ? 0xFF3030FF : 0xFFBBBBBB);
+        pspDebugScreenPrintf("%s %s", i == selected ? ">" : " ", items[i]);
+    }
+    pspDebugScreenSetTextColor(0xFF777777);
+    pspDebugScreenSetXY(7, 20);
+    pspDebugScreenPrintf("D-pad: navigate   X: select   O: back");
+    pspDebugScreenSetXY(7, 22);
+    pspDebugScreenPrintf("FPS target is experimental; core is not yet integrated.");
+}
+
+int main()
+{
+    pspDebugScreenInit();
+    sceCtrlSetSamplingCycle(0);
+    sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
+    int selected = 0;
+    SceCtrlData pad;
+    while (1) {
+        draw_menu(selected);
+        sceCtrlReadBufferPositive(&pad, 1);
+        if (pad.Buttons & PSP_CTRL_UP) { selected = (selected + 4) % 5; wait_release(); }
+        if (pad.Buttons & PSP_CTRL_DOWN) { selected = (selected + 1) % 5; wait_release(); }
+        if (pad.Buttons & PSP_CTRL_CROSS) {
+            wait_release();
+            if (selected == 0) {
+                char path[256] = {0};
+                if (browse_rom(path, sizeof(path))) {
+                    if (vb_load_rom(path)) {
+                        vb_run(g_frameskip, g_swap);
+                    } else {
+                        pspDebugScreenClear();
+                        pspDebugScreenSetTextColor(0xFF3030FF);
+                        pspDebugScreenPrintf("Could not load ROM: %s\nPress X.", path);
+                        wait_release();
+                    }
+                }
+            } else if (selected == 1) {
+                g_frameskip = (g_frameskip + 1) % 4;
+            } else if (selected == 2) {
+                g_swap = !g_swap;
+            } else if (selected == 3) {
+                g_clock = (g_clock == 333) ? 300 : 333;
+                scePowerSetClockFrequency(g_clock, g_clock, g_clock/2);
+            } else {
+                pspDebugScreenClear();
+                pspDebugScreenPrintf("VBPSP development build\n\nX: return   O: exit\n");
+                sceCtrlReadBufferPositive(&pad, 1);
+                while (!(pad.Buttons & PSP_CTRL_CROSS) && !(pad.Buttons & PSP_CTRL_CIRCLE)) {
+                    sceCtrlReadBufferPositive(&pad, 1); sceKernelDelayThread(16000);
+                }
+                if (pad.Buttons & PSP_CTRL_CIRCLE) break;
+            }
+        }
+        if (pad.Buttons & PSP_CTRL_CIRCLE) break;
+        sceKernelDelayThread(16000);
+    }
+    sceKernelExitGame();
+    return 0;
+}
