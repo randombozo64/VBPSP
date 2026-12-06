@@ -66,9 +66,9 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
 {
     if (!data || !width || !height || width > 1024 || height > 448)
         return;
-    if (g_frameskip_level > 0 && (g_video_frame_counter++ % (g_frameskip_level + 1)) != 0)
+    int frame_index = g_video_frame_counter++;
+    if (g_frameskip_level > 0 && (frame_index % (g_frameskip_level + 1)) != 0)
         return;
-    ++g_video_frame_counter;
 
     unsigned int out_w = width;
     unsigned int out_h = height;
