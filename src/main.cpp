@@ -42,8 +42,8 @@ static void draw_menu(int selected)
     pspDebugScreenSetTextColor(0xFF777777);
     pspDebugScreenSetXY(7, 20);
     pspDebugScreenPrintf("D-pad: navigate   X: select   O: back");
-    pspDebugScreenSetXY(7, 22);
-    pspDebugScreenPrintf("FPS target is experimental; core is not yet integrated.");
+    pspDebugScreenSetXY(3, 22);
+    pspDebugScreenPrintf("Frameskip: %d   Display: %s   CPU: %d MHz", g_frameskip, g_swap ? "Swapped" : "Normal", g_clock);
 }
 
 int main()
