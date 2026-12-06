@@ -1,6 +1,7 @@
 #include "vb_core.h"
 #include "libretro.h"
 #include <pspkernel.h>
+#include <pspdebug.h>
 #include <pspdisplay.h>
 #include <pspctrl.h>
 #include <pspaudio.h>
@@ -79,12 +80,15 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
     }
 }
 
+static int16_t g_audio_chunk[2048 * 2];
 static void audio_batch_cb(const int16_t *data, size_t frames)
 {
     if (!data || !frames || g_audio_channel == 0xFFFFFFFFu) return;
     while (frames) {
         unsigned n = frames > 2048 ? 2048 : (unsigned)frames;
-        sceAudioOutputPannedBlocking(g_audio_channel, PSP_AUDIO_VOLUME_MAX, PSP_AUDIO_VOLUME_MAX, (void *)data);
+        memcpy(g_audio_chunk, data, n * 2 * sizeof(int16_t));
+        if (n < 2048) memset(g_audio_chunk + n * 2, 0, (2048 - n) * 2 * sizeof(int16_t));
+        sceAudioOutputPannedBlocking(g_audio_channel, PSP_AUDIO_VOLUME_MAX, PSP_AUDIO_VOLUME_MAX, g_audio_chunk);
         data += n * 2;
         frames -= n;
     }
