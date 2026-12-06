@@ -442,7 +442,15 @@ void vb_run(int frameskip, bool swap_display, bool fps_counter)
                         pspDebugScreenSetXY(8, 22); pspDebugScreenPrintf(ok ? "State loaded." : "Load failed / empty slot.");
                         sceKernelDelayThread(500000);
                     } else if (pause_selection == 3) g_save_slot = (g_save_slot + 1) % 3;
-                    else if (pause_selection == 4) g_audio_enabled = !g_audio_enabled;
+                    else if (pause_selection == 4) {
+                        g_audio_enabled = !g_audio_enabled;
+                        if (g_audio_enabled && g_audio_channel == 0xFFFFFFFFu)
+                            g_audio_channel = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, 2048, PSP_AUDIO_FORMAT_STEREO);
+                        else if (!g_audio_enabled && g_audio_channel != 0xFFFFFFFFu) {
+                            sceAudioChRelease(g_audio_channel);
+                            g_audio_channel = 0xFFFFFFFFu;
+                        }
+                    }
                     else if (pause_selection == 5) { g_fps_enabled = !g_fps_enabled; g_fps_value = 0; g_fps_frames = 0; g_fps_time = sceKernelGetSystemTimeWide(); }
                     else if (pause_selection == 6) { running = false; paused = false; }
                 }
