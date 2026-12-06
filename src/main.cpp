@@ -73,13 +73,20 @@ int main()
     pspDebugScreenInit();
     sceCtrlSetSamplingCycle(0);
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
+    /* The PSP normally starts at a lower clock. Actually apply the 333 MHz
+       setting shown in the menu instead of merely displaying that value. */
+    scePowerSetClockFrequency(g_clock, g_clock, g_clock / 2);
     int selected = 0;
+    bool redraw_menu = true;
     SceCtrlData pad;
     while (1) {
-        draw_menu(selected);
+        if (redraw_menu) {
+            draw_menu(selected);
+            redraw_menu = false;
+        }
         sceCtrlReadBufferPositive(&pad, 1);
-        if (pad.Buttons & PSP_CTRL_UP) { selected = (selected + 4) % 5; wait_release(); }
-        if (pad.Buttons & PSP_CTRL_DOWN) { selected = (selected + 1) % 5; wait_release(); }
+        if (pad.Buttons & PSP_CTRL_UP) { selected = (selected + 4) % 5; wait_release(); redraw_menu = true; }
+        if (pad.Buttons & PSP_CTRL_DOWN) { selected = (selected + 1) % 5; wait_release(); redraw_menu = true; }
         if (pad.Buttons & PSP_CTRL_CROSS) {
             wait_release();
             if (selected == 0) {
@@ -94,13 +101,17 @@ int main()
                         wait_release();
                     }
                 }
+                redraw_menu = true;
             } else if (selected == 1) {
                 g_frameskip = (g_frameskip + 1) % 4;
+                redraw_menu = true;
             } else if (selected == 2) {
                 g_swap = !g_swap;
+                redraw_menu = true;
             } else if (selected == 3) {
                 g_clock = (g_clock == 333) ? 300 : 333;
                 scePowerSetClockFrequency(g_clock, g_clock, g_clock/2);
+                redraw_menu = true;
             } else {
                 pspDebugScreenClear();
                 pspDebugScreenPrintf("VBPSP development build\n\nX: return   O: exit\n");
@@ -109,6 +120,7 @@ int main()
                     sceCtrlReadBufferPositive(&pad, 1); sceKernelDelayThread(16000);
                 }
                 if (pad.Buttons & PSP_CTRL_CIRCLE) break;
+                redraw_menu = true;
             }
         }
         if (pad.Buttons & PSP_CTRL_CIRCLE) break;
