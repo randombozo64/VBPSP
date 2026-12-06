@@ -28,8 +28,12 @@ old_cnt = """    mask &= 0xE043;
 new_cnt = """    mask &= 0xE043;
     uint16_t oldValue = auxSpiCnt[cpu];
     auxSpiCnt[cpu] = (auxSpiCnt[cpu] & ~mask) | (value & mask);
-    if ((oldValue & BIT(6)) && !(auxSpiCnt[cpu] & BIT(6)))
-        auxWriteCount[cpu] = 0;"""
+    if ((oldValue & BIT(6)) && !(auxSpiCnt[cpu] & BIT(6))) {
+        if (auxCommand[cpu] == 0x0A || auxCommand[cpu] == 0xD8 ||
+            auxCommand[cpu] == 0x20 || auxCommand[cpu] == 0xDB)
+            flashWriteEnable[cpu] = false;
+        auxWriteCount[cpu] = 0;
+    }"""
 if old_cnt not in cpp:
     raise SystemExit("Could not patch AUXSPICNT chip-select handling")
 cpp = cpp.replace(old_cnt, new_cnt, 1)
