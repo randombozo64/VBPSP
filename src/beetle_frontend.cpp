@@ -85,8 +85,6 @@ static bool environment_cb(unsigned command, void *data)
     case RETRO_ENVIRONMENT_SET_GEOMETRY:
     case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO:
         return true;
-    case RETRO_ENVIRONMENT_GET_VARIABLE:
-    case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
     case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
     case RETRO_ENVIRONMENT_GET_PERF_INTERFACE:
         return false;
