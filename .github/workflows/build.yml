@@ -44,6 +44,32 @@ jobs:
           test -f upstream-noods/psp/Makefile
           test -f upstream-noods/gpu_3d_renderer.cpp
 
+      - name: Fix DS 3D framebuffer format
+        working-directory: upstream-noods
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          changes = {
+              "gpu_3d_renderer.h": [
+                  ("uint16_t *getFramebuffer(int line);", "uint32_t *getFramebuffer(int line);"),
+                  ("uint16_t framebuffer[256 * 192 * 2] = {};", "uint32_t framebuffer[256 * 192] = {};"),
+              ],
+              "gpu_3d_renderer.cpp": [
+                  ("uint16_t *Gpu3DRenderer::getFramebuffer(int line)", "uint32_t *Gpu3DRenderer::getFramebuffer(int line)"),
+                  ("uint16_t *pixel = &framebuffer[line * 256 + i];", "uint32_t *pixel = &framebuffer[line * 256 + i];"),
+              ],
+          }
+          for filename, replacements in changes.items():
+              path = Path(filename)
+              data = path.read_text()
+              for old, new in replacements:
+                  count = data.count(old)
+                  if count != 1:
+                      raise SystemExit(f"{filename}: expected one match for {old!r}, found {count}")
+                  data = data.replace(old, new, 1)
+              path.write_text(data)
+          PY
+
       - name: Build NooDS
         working-directory: upstream-noods/psp
         run: |
