@@ -73,28 +73,28 @@ jobs:
 
           # Match whitespace flexibly: upstream has changed tabs to spaces.
           replace_once(
-              r'fd = fopen\\("log\\.txt", "a"\\);\\s*fprintf\\(fd, "%s\\\\n", msg\\);\\s*fclose\\(fd\\);',
-              'fd = fopen("log.txt", "a");\\n\\tif (!fd) return;\\n\\tfprintf(fd, "%s\\\\n", msg);\\n\\tfclose(fd);',
+              r'fd = fopen\("log\.txt", "a"\);\s*fprintf\(fd, "%s\\n", msg\);\s*fclose\(fd\);',
+              'fd = fopen("log.txt", "a");\n\tif (!fd) return;\n\tfprintf(fd, "%s\\n", msg);\n\tfclose(fd);',
               "safe log writer"
           )
           replace_once(
-              r'ROM_CHOOSER\\(\\);\\s*core = new Core\\(rom_filename\\);',
-              'ROM_CHOOSER();\\n  WriteLog("ROM chooser returned");\\n'
-              '  if (rom_filename[0] == 0) { WriteLog("No ROM selected"); sceKernelExitGame(); return 0; }\\n'
-              '  FILE *romCheck = fopen(rom_filename, "rb");\\n'
-              '  if (!romCheck) { WriteLog("ROM file could not be opened"); sceKernelExitGame(); return 0; }\\n'
-              '  fclose(romCheck);\\n  WriteLog("ROM file opened successfully");\\n'
-              '  core = new Core(rom_filename);\\n  WriteLog("Core constructor completed");',
+              r'ROM_CHOOSER\(\);\s*core = new Core\(rom_filename\);',
+              'ROM_CHOOSER();\n  WriteLog("ROM chooser returned");\n'
+              '  if (rom_filename[0] == 0) { WriteLog("No ROM selected"); sceKernelExitGame(); return 0; }\n'
+              '  FILE *romCheck = fopen(rom_filename, "rb");\n'
+              '  if (!romCheck) { WriteLog("ROM file could not be opened"); sceKernelExitGame(); return 0; }\n'
+              '  fclose(romCheck);\n  WriteLog("ROM file opened successfully");\n'
+              '  core = new Core(rom_filename);\n  WriteLog("Core constructor completed");',
               "ROM startup diagnostics"
           )
           replace_once(
-              r'(?m)^(\\s*)core->cartridge\\.resizeNdsSave\\(selectionToSize\\(memory\\)\\);',
-              r'\\1WriteLog("Entering emulation loop");\\n\\1core->cartridge.resizeNdsSave(selectionToSize(memory));',
+              r'(?m)^(\s*)core->cartridge\.resizeNdsSave\(selectionToSize\(memory\)\);',
+              r'\1WriteLog("Entering emulation loop");\n\1core->cartridge.resizeNdsSave(selectionToSize(memory));',
               "emulation-loop diagnostic"
           )
           replace_once(
-              r'while\\s*\\(running\\)\\s*\\{\\s*core->runFrame\\(\\);',
-              'bool firstFrame = true;\\n    while (running) {\\n        core->runFrame();\\n'
+              r'while\s*\(running\)\s*\{\s*core->runFrame\(\);',
+              'bool firstFrame = true;\n    while (running) {\n        core->runFrame();\n'
               '        if (firstFrame) { WriteLog("First emulation frame completed"); firstFrame = false; }',
               "first-frame diagnostic"
           )
