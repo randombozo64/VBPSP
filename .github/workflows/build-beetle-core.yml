@@ -49,6 +49,18 @@ jobs:
           make platform=psp1
           test -s mednafen_vb_libretro_psp1.a
 
+      - name: Build complete PSP EBOOT
+        run: |
+          make clean
+          make
+          test -s EBOOT.PBP
+
+      - name: Upload PSP EBOOT
+        uses: actions/upload-artifact@v4
+        with:
+          name: VBPSP-Beetle-Playable-EBOOT
+          path: EBOOT.PBP
+
       - name: Upload PSP core archive
         uses: actions/upload-artifact@v4
         with:
