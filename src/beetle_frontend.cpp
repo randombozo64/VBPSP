@@ -140,19 +140,26 @@ static void draw_fps_overlay(unsigned int *dst)
     if (!g_fps_enabled) return;
     char label[16];
     snprintf(label, sizeof(label), "FPS:%u", g_fps_value);
-    unsigned int x = 8, y = 8;
+    const unsigned int scale = 2;
+    const unsigned int x0 = 8, y0 = 8;
+    unsigned int text_w = (unsigned int)strlen(label) * 12 - 2;
+    /* Opaque dark panel keeps the enlarged white digits readable on bright scenes. */
+    for (unsigned y = 0; y < 20; ++y)
+        for (unsigned x = 0; x < text_w + 8; ++x)
+            dst[(y0 + y) * 512 + x0 + x] = 0xFF101010u;
+    unsigned int x = x0 + 4, y = y0 + 3;
     for (const char *p = label; *p; ++p) {
-        for (int ry=0; ry<7; ++ry) {
+        for (int ry = 0; ry < 7; ++ry) {
             unsigned char bits = font5x7(*p, ry);
-            for (int rx=0; rx<5; ++rx) {
-                if (bits & (1u << (4-rx))) {
-                    if (x+rx+1 < 512 && y+ry+1 < 272)
-                        dst[(y+ry+1)*512 + x+rx+1] = 0xFF000000u;
-                    dst[(y+ry)*512 + x+rx] = 0xFFFFFFFFu;
+            for (int rx = 0; rx < 5; ++rx) {
+                if (bits & (1u << (4 - rx))) {
+                    for (unsigned sy = 0; sy < scale; ++sy)
+                        for (unsigned sx = 0; sx < scale; ++sx)
+                            dst[(y + ry * scale + sy) * 512 + x + rx * scale + sx] = 0xFFFFFFFFu;
                 }
             }
         }
-        x += 6;
+        x += 12;
     }
 }
 
@@ -166,7 +173,7 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
         ++g_fps_frames;
         unsigned long long now = sceKernelGetSystemTimeWide();
         unsigned long long elapsed = now - g_fps_time;
-        if (elapsed >= 500000ULL) {
+        if (elapsed >= 250000ULL) {
             g_fps_value = (unsigned int)((g_fps_frames * 1000000ULL) / elapsed);
             g_fps_frames = 0;
             g_fps_time = now;
@@ -202,14 +209,16 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
                 r = (p >> 16) & 255; g = (p >> 8) & 255; b = p & 255;
             } else if (g_pixel_format == RETRO_PIXEL_FORMAT_RGB565) {
                 unsigned short p = ((const unsigned short *)row)[sx];
-                r = ((p >> 11) & 31) * 255 / 31;
-                g = ((p >> 5) & 63) * 255 / 63;
-                b = (p & 31) * 255 / 31;
+                unsigned rv = (p >> 11) & 31, gv = (p >> 5) & 63, bv = p & 31;
+                r = (rv << 3) | (rv >> 2);
+                g = (gv << 2) | (gv >> 4);
+                b = (bv << 3) | (bv >> 2);
             } else {
                 unsigned short p = ((const unsigned short *)row)[sx];
-                r = ((p >> 10) & 31) * 255 / 31;
-                g = ((p >> 5) & 31) * 255 / 31;
-                b = (p & 31) * 255 / 31;
+                unsigned rv = (p >> 10) & 31, gv = (p >> 5) & 31, bv = p & 31;
+                r = (rv << 3) | (rv >> 2);
+                g = (gv << 3) | (gv >> 2);
+                b = (bv << 3) | (bv >> 2);
             }
             /* PSP 8888 framebuffer stores ABGR in the word: red is the low byte. */
             dst[(y + yoff) * 512 + x + xoff] = 0xFF000000u | (b << 16) | (g << 8) | r;
