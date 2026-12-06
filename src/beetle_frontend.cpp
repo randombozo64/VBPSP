@@ -25,7 +25,7 @@ static bool g_fps_enabled = false;
 static unsigned int g_fps_value = 0;
 static unsigned int g_fps_frames = 0;
 static unsigned long long g_fps_time = 0;
-static int g_3d_mode = 0;
+static int g_3d_mode = 1;
 static const char *g_3d_mode_value = "anaglyph";
 
 extern "C" {
@@ -68,11 +68,11 @@ static bool environment_cb(unsigned command, void *data)
             struct retro_variable *var = (struct retro_variable *)data;
             if (var->key && strcmp(var->key, "vb_3dmode") == 0) {
                 static const char *modes[] = { "anaglyph", "side-by-side", "vli", "hli", "cyberscope" };
-                var->value = modes[g_3d_mode];
+                var->value = modes[g_3d_mode == 0 ? 0 : g_3d_mode - 1];
                 return true;
             }
             if (var->key && strcmp(var->key, "vb_anaglyph_preset") == 0) {
-                var->value = "red & cyan";
+                var->value = (g_3d_mode == 0) ? "disabled" : "red & cyan";
                 return true;
             }
             /* Explicit frontend defaults: preserve the red palette and avoid
