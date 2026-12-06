@@ -59,12 +59,7 @@ jobs:
                   ("uint16_t *pixel = &framebuffer[line * 256 + i];", "uint32_t *pixel = &framebuffer[line * 256 + i];"),
                   ("uint16_t *pixel = &framebuffer[line * 256 + x];", "uint32_t *pixel = &framebuffer[line * 256 + x];"),
               ],
-              "core.cpp": [
-                  ("        core->gpu2D[core->SwapDisplayRender].drawScanline(k);",
-                   "        if (core->gpu2D[core->SwapDisplayRender].readDispCnt() & BIT(3))\n"
-                   "            core->gpu3DRenderer.drawScanline(k);\n"
-                   "        core->gpu2D[core->SwapDisplayRender].drawScanline(k);"),
-              ],
+
           }
           for filename, replacements in changes.items():
               path = Path(filename)
