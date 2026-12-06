@@ -19,6 +19,7 @@ static unsigned int g_state_feedback = 0;
 static unsigned long long g_state_feedback_until = 0;
 static unsigned int g_pad = 0;
 static unsigned int g_audio_channel = 0xFFFFFFFFu;
+static bool g_audio_enabled = true;
 static enum retro_pixel_format g_pixel_format = RETRO_PIXEL_FORMAT_0RGB1555;
 static int g_frameskip_level = 0;
 static int g_video_frame_counter = 0;
@@ -227,7 +228,7 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
 static int16_t g_audio_chunk[2048 * 2];
 static size_t audio_batch_cb(const int16_t *data, size_t frames)
 {
-    if (!data || !frames || g_audio_channel == 0xFFFFFFFFu) return 0;
+    if (!data || !frames || !g_audio_enabled || g_audio_channel == 0xFFFFFFFFu) return frames;
     size_t consumed = frames;
     while (frames) {
         unsigned n = frames > 2048 ? 2048 : (unsigned)frames;
@@ -333,6 +334,8 @@ bool vb_load_rom(const char *path)
     return true;
 }
 
+void vb_set_audio_enabled(bool enabled) { g_audio_enabled = enabled; }
+
 void vb_set_3d_mode(int mode)
 {
     g_3d_mode = mode < 0 ? 0 : (mode > 5 ? 5 : mode);
@@ -382,7 +385,7 @@ void vb_run(int frameskip, bool swap_display, bool fps_counter)
 
     pspDebugScreenPrintf("ROM loaded. Starting emulation...\\n");
     sceDisplayWaitVblankStart();
-    g_audio_channel = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, 2048, PSP_AUDIO_FORMAT_STEREO);
+    if (g_audio_enabled) g_audio_channel = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, 2048, PSP_AUDIO_FORMAT_STEREO);
     SceCtrlData pad;
     bool running = true;
     while (running) {
