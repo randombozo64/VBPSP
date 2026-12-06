@@ -1,26 +1,30 @@
-# VBPSP — new V810 core milestone
+# NooDS-PSP build track
 
-This revision adds a from-scratch C++ V810 interpreter and Virtual Boy address-bus scaffold. It is **not yet a playable emulator**.
+This branch, `ds-psp`, is the Nintendo DS emulator track for the PSP project. It is kept separate from the Virtual Boy work on `beetle-vb-port` and does not change `main`.
 
-Implemented:
-- 27-bit address bus with VIP/VSU/hardware/WRAM/cart-RAM/cart-ROM regions and mirrored reset-vector ROM reads
-- V810 register state, reset vector, PSW flags and core integer instructions
-- Register ALU, shifts, branches, JR/JAL, immediate ALU, loads/stores, basic system registers, HALT/TRAP handling
-- ROM loading and basic gamepad mapping in the PSP wrapper
+## Current implementation source
 
-Not implemented:
-- VIP world/background/affine/object compositor, display timing and interrupts
-- VSU sound, timer/interrupt controller, link port, cartridge save hardware
-- V810 bit-string and floating-point extensions, complete exception semantics, cycle-accurate timing
-- PSP framebuffer renderer / game display
+The current build pipeline fetches and builds [Xiro28/NooDS-PSP](https://github.com/Xiro28/NooDS-PSP), a PSP port of [NooDS](https://github.com/Hydr8gon/NooDS).
 
-Consequently this is a real CPU-core development step, but commercial games will not yet boot/render correctly. The PSP wrapper currently has a small instruction-run diagnostic, not gameplay.
+The upstream PSP port contains ARM7/ARM9 emulation, DS 2D graphics, and a software DS 3D geometry/rasterizer implementation. However, the upstream README still lists hardware 3D rendering, sound, and a finished GUI as TODO items. The PSP display backend currently draws the two 2D framebuffers; a complete, verified path for compositing DS 3D output into the displayed frame has not yet been established. Therefore this branch is an initial build/integration milestone, **not yet a claim of a playable DS emulator**.
 
 ## Build
-Install PSPSDK/PSPDEV, then run `make` from this directory. Output target: `EBOOT.PBP`.
-Copy to `ms0:/PSP/GAME/VBPSP/EBOOT.PBP`.
 
-## Notes
-- CPU interpreter is new code; verify against V810 test ROMs before relying on it.
-- Current ROM loader requires power-of-two ROM sizes up to 16 MiB.
-- No claim of 20 FPS is made. Rendering and VIP timing are the major next milestones.
+GitHub Actions builds the upstream PSP port using PSPDEV/PSPSDK when code is pushed to this branch or when the workflow is run manually.
+
+1. Open the repository's **Actions** tab.
+2. Select **Build NooDS for PSP**.
+3. Download the `NooDS-PSP-EBOOT` artifact from a successful run.
+4. Copy `EBOOT.PBP` to `ms0:/PSP/GAME/NooDS/EBOOT.PBP`.
+
+## BIOS and firmware
+
+The upstream port's README requests ARM9 BIOS, ARM7 BIOS, and DS firmware files. Its direct-boot setting is enabled by default and the core has a direct-boot initialization path, but the constructor still attempts to load BIOS/firmware files for an NDS launch. Missing BIOS reads are silently skipped; firmware behavior and compatibility must be tested before claiming that commercial games boot without these files. This project does not distribute Nintendo BIOS or firmware.
+
+## Next engineering milestones
+
+- Get a reproducible PSPDEV build and fix any compile/link failures.
+- Trace the DS 3D renderer output through the GPU/framebuffer path and display it correctly on PSP.
+- Verify direct boot with homebrew that does not require proprietary BIOS/firmware.
+- Add sound and improve performance after graphics correctness.
+- Replace the unfinished ROM chooser with a usable GUI later.
