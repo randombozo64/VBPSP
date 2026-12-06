@@ -44,6 +44,7 @@ jobs:
           git clone --recursive --depth 1 https://github.com/libretro/beetle-vb-libretro.git beetle-vb
           # Upstream V810 source includes boolean.h but does not use any declarations from it.
           sed -i '/#include <boolean.h>/d' beetle-vb/mednafen/hw_cpu/v810/v810_cpu.cpp
+          sed -i '/#include <boolean.h>/d' beetle-vb/mednafen/state.h
 
       - name: Build Beetle VB static core for PSP
         working-directory: beetle-vb
