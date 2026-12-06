@@ -115,6 +115,9 @@ jobs:
       - name: Install DS-inspired front end
         run: python3 gui_patch.py upstream-noods
 
+      - name: Fix DS save-memory emulation
+        run: python3 save_patch.py upstream-noods
+
       - name: Build NooDS
         working-directory: upstream-noods/psp
         run: |
