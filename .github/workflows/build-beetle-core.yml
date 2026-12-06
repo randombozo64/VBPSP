@@ -45,6 +45,9 @@ jobs:
       - name: Build Beetle VB static core for PSP
         working-directory: beetle-vb
         run: |
+          # Static linking normally omits libretro's compatibility helpers.
+          # The PSP launcher needs the strlcpy helper used by Mednafen state.c.
+          sed -i '/ifneq ($(STATIC_LINKING), 1)/i ifeq ($(platform), psp1)\nSOURCES_C += $(LIBRETRO_COMM_DIR)/compat/compat_strl.c $(LIBRETRO_COMM_DIR)/compat/compat_snprintf.c\nendif' Makefile.common
           make clean
           make platform=psp1
           test -s mednafen_vb_libretro_psp1.a
