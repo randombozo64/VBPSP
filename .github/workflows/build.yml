@@ -4,7 +4,7 @@ name: Build VBPSP for PSP
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, beetle-vb-port ]
 
 permissions:
   contents: read
