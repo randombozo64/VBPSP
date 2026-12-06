@@ -36,6 +36,8 @@ static int g_frameskip = 1;
 static bool g_swap = false;
 static int g_clock = 333;
 static bool g_fps_counter = false;
+static int g_3d_mode = 0;
+static const char *g_3d_modes[] = { "Anaglyph", "Side-by-side", "Vertical lines", "Horizontal lines", "CyberScope" };
 
 static void wait_release()
 {
@@ -55,11 +57,12 @@ static void draw_menu(int selected)
     pspDebugScreenSetTextColor(0xFFAAAAAA);
     pspDebugScreenSetXY(7, 3);
     pspDebugScreenPrintf("PSP-3000 / ARK-5 edition");
-    const char *items[] = {"Load ROM", "Frame skip", "Swap display", "CPU clock", "FPS counter", "About / Exit"};
-    for (int i=0; i<6; ++i) {
+    const char *items[] = {"Load ROM", "Frame skip", "Swap display", "CPU clock", "FPS counter", "3D mode", "About / Exit"};
+    for (int i=0; i<7; ++i) {
         pspDebugScreenSetXY(8, 7+i*2);
         pspDebugScreenSetTextColor(i == selected ? 0xFF3030FF : 0xFFBBBBBB);
         pspDebugScreenPrintf("%s %s", i == selected ? ">" : " ", items[i]);
+        if (i == 5) pspDebugScreenPrintf(": %s", g_3d_modes[g_3d_mode]);
     }
     pspDebugScreenSetTextColor(0xFF777777);
     pspDebugScreenSetXY(7, 20);
@@ -86,14 +89,15 @@ int main()
             redraw_menu = false;
         }
         sceCtrlReadBufferPositive(&pad, 1);
-        if (pad.Buttons & PSP_CTRL_UP) { selected = (selected + 5) % 6; wait_release(); redraw_menu = true; }
-        if (pad.Buttons & PSP_CTRL_DOWN) { selected = (selected + 1) % 6; wait_release(); redraw_menu = true; }
+        if (pad.Buttons & PSP_CTRL_UP) { selected = (selected + 6) % 7; wait_release(); redraw_menu = true; }
+        if (pad.Buttons & PSP_CTRL_DOWN) { selected = (selected + 1) % 7; wait_release(); redraw_menu = true; }
         if (pad.Buttons & PSP_CTRL_CROSS) {
             wait_release();
             if (selected == 0) {
                 char path[256] = {0};
                 if (browse_rom(path, sizeof(path))) {
                     if (vb_load_rom(path)) {
+                        vb_set_3d_mode(g_3d_mode);
                         vb_run(g_frameskip, g_swap, g_fps_counter);
                     } else {
                         pspDebugScreenClear();
@@ -117,6 +121,9 @@ int main()
                 g_fps_counter = !g_fps_counter;
                 redraw_menu = true;
             } else if (selected == 5) {
+                g_3d_mode = (g_3d_mode + 1) % 5;
+                redraw_menu = true;
+            } else if (selected == 6) {
                 pspDebugScreenClear();
                 pspDebugScreenPrintf("VBPSP development build\n\nX: return   O: exit\n");
                 sceCtrlReadBufferPositive(&pad, 1);
