@@ -219,7 +219,7 @@ cpp = cpp.replace(old_guard, new_guard, 1)
 # Select the known 8 KiB EEPROM profile for New Super Mario Bros. after its header is loaded.
 main_path = root / "psp/main.cpp"
 main = main_path.read_text()
-core_marker = '  core = new Core(rom_filename);\n  WriteLog("Core constructor completed");'
+core_marker = 'core = new Core(rom_filename);'
 core_replacement = core_marker + '\n  if (core->cartridge.isNewSuperMarioBros()) {\n      memory = 2;\n      WriteLog("Detected New Super Mario Bros: using 8KB EEPROM save");\n  }'
 if core_marker not in main:
     raise SystemExit("Could not add New Super Mario Bros save-type detection")
