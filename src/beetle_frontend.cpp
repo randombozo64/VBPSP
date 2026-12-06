@@ -81,9 +81,10 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
 }
 
 static int16_t g_audio_chunk[2048 * 2];
-static void audio_batch_cb(const int16_t *data, size_t frames)
+static size_t audio_batch_cb(const int16_t *data, size_t frames)
 {
-    if (!data || !frames || g_audio_channel == 0xFFFFFFFFu) return;
+    if (!data || !frames || g_audio_channel == 0xFFFFFFFFu) return 0;
+    size_t consumed = frames;
     while (frames) {
         unsigned n = frames > 2048 ? 2048 : (unsigned)frames;
         memcpy(g_audio_chunk, data, n * 2 * sizeof(int16_t));
@@ -92,6 +93,7 @@ static void audio_batch_cb(const int16_t *data, size_t frames)
         data += n * 2;
         frames -= n;
     }
+    return consumed;
 }
 
 static void audio_cb(int16_t left, int16_t right)
