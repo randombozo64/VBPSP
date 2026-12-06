@@ -148,7 +148,8 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
             dst[(y + yoff) * 512 + x + xoff] = 0xFF000000u | (b << 16) | (g << 8) | r;
         }
     }
-    draw_fps_overlay(dst);\n    g_frame_ready = true;
+    draw_fps_overlay(dst);
+    g_frame_ready = true;
 }
 
 static int16_t g_audio_chunk[2048 * 2];
@@ -223,7 +224,11 @@ void vb_run(int frameskip, bool swap_display, bool fps_counter)
 {
     g_frameskip_level = frameskip < 0 ? 0 : (frameskip > 3 ? 3 : frameskip);
     g_video_frame_counter = 0;
-    g_swap_display = swap_display;\n    g_fps_enabled = fps_counter;\n    g_fps_value = 0;\n    g_fps_frames = 0;\n    g_fps_time = sceKernelGetSystemTimeWide();
+    g_swap_display = swap_display;
+    g_fps_enabled = fps_counter;
+    g_fps_value = 0;
+    g_fps_frames = 0;
+    g_fps_time = sceKernelGetSystemTimeWide();
     if (!g_rom || !g_rom_size) return;
 
     pspDebugScreenClear();
