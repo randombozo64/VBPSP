@@ -98,7 +98,7 @@ jobs:
               'bool firstFrame = true;\n    while (running) {\n        core->runFrame();\n'
               '        if (firstFrame) { WriteLog("First emulation frame completed"); firstFrame = false; }\n'
               '        static unsigned int diagnosticFrames = 0;\n'
-              '        if ((++diagnosticFrames % 120) == 0) { char status[96]; snprintf(status, sizeof(status), "Emulation frames completed: %u", diagnosticFrames); WriteLog((const char*)status); }',
+              '        if ((++diagnosticFrames % 120) == 0) { FILE *diag = fopen("log.txt", "a"); if (diag) { fprintf(diag, "Emulation frames completed: %u\\n", diagnosticFrames); fclose(diag); } }',
               "first-frame diagnostic"
           )
           replace_once(
