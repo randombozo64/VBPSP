@@ -36,8 +36,8 @@ static int g_frameskip = 1;
 static bool g_swap = false;
 static int g_clock = 333;
 static bool g_fps_counter = false;
-static int g_3d_mode = 0;
-static const char *g_3d_modes[] = { "Anaglyph", "Side-by-side", "Vertical lines", "Horizontal lines", "CyberScope" };
+static int g_3d_mode = 1;
+static const char *g_3d_modes[] = { "Original (red)", "Anaglyph", "Side-by-side", "Vertical lines", "Horizontal lines", "CyberScope" };
 
 static void wait_release()
 {
@@ -57,7 +57,7 @@ static void draw_menu(int selected)
     pspDebugScreenSetTextColor(0xFFAAAAAA);
     pspDebugScreenSetXY(7, 3);
     pspDebugScreenPrintf("PSP-3000 / ARK-5 edition");
-    const char *items[] = {"Load ROM", "Frame skip", "Swap display", "CPU clock", "FPS counter", "3D mode", "About / Exit"};
+    const char *items[] = {"Load ROM", "Frame skip", "Swap display", "CPU clock", "FPS counter", "Display mode", "About / Exit"};
     for (int i=0; i<7; ++i) {
         pspDebugScreenSetXY(8, 7+i*2);
         pspDebugScreenSetTextColor(i == selected ? 0xFF3030FF : 0xFFBBBBBB);
@@ -121,7 +121,7 @@ int main()
                 g_fps_counter = !g_fps_counter;
                 redraw_menu = true;
             } else if (selected == 5) {
-                g_3d_mode = (g_3d_mode + 1) % 5;
+                g_3d_mode = (g_3d_mode + 1) % 6;
                 redraw_menu = true;
             } else if (selected == 6) {
                 pspDebugScreenClear();
