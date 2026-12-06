@@ -101,6 +101,11 @@ jobs:
               '        if ((++diagnosticFrames % 120) == 0) { char status[96]; snprintf(status, sizeof(status), "Emulation frames completed: %u", diagnosticFrames); WriteLog(status); }',
               "first-frame diagnostic"
           )
+          replace_once(
+              r'if\s*\(pad\.Buttons\s*&\s*PSP_CTRL_HOME\)\s*\{\s*KILL_ME\(\);\s*sceKernelExitGame\(\);',
+              'if (pad.Buttons & PSP_CTRL_HOME) { KILL_ME(); if (core) { core->cartridge.writeSave(); WriteLog("Cartridge save flushed on exit"); } sceKernelExitGame();',
+              "save flush on exit"
+          )
           main.write_text(data)
 
           for filename, replacements in changes.items():
