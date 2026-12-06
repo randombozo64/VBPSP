@@ -105,6 +105,18 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
 {
     if (!data || !width || !height || width > 1024 || height > 448)
         return;
+    /* Count frames actually submitted by Beetle's video callback, not
+       merely retro_run() iterations. This makes the overlay report video FPS. */
+    if (g_fps_enabled) {
+        ++g_fps_frames;
+        unsigned long long now = sceKernelGetSystemTimeWide();
+        unsigned long long elapsed = now - g_fps_time;
+        if (elapsed >= 1000000ULL) {
+            g_fps_value = (unsigned int)((g_fps_frames * 1000000ULL) / elapsed);
+            g_fps_frames = 0;
+            g_fps_time = now;
+        }
+    }
     int frame_index = g_video_frame_counter++;
     if (g_frameskip_level > 0 && (frame_index % (g_frameskip_level + 1)) != 0)
         return;
@@ -272,16 +284,6 @@ void vb_run(int frameskip, bool swap_display, bool fps_counter)
         if ((g_pad & (PSP_CTRL_START | PSP_CTRL_SELECT)) == (PSP_CTRL_START | PSP_CTRL_SELECT)) running = false;
         else {
             retro_run();
-            if (g_fps_enabled) {
-                ++g_fps_frames;
-                unsigned long long now = sceKernelGetSystemTimeWide();
-                unsigned long long elapsed = now - g_fps_time;
-                if (elapsed >= 1000000ULL) {
-                    g_fps_value = (unsigned int)((g_fps_frames * 1000000ULL) / elapsed);
-                    g_fps_frames = 0;
-                    g_fps_time = now;
-                }
-            }
             if (g_frame_ready) {
                 /* Queue the completed back buffer for the next vertical blank. */
                 sceDisplaySetFrameBuf(g_framebuffer[g_draw_index], 512,
