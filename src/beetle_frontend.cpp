@@ -350,6 +350,15 @@ void vb_set_3d_mode(int mode)
     g_3d_mode = mode < 0 ? 0 : (mode > 5 ? 5 : mode);
 }
 
+static void wait_release(void)
+{
+    SceCtrlData release_pad;
+    do {
+        sceCtrlReadBufferPositive(&release_pad, 1);
+        if (release_pad.Buttons) sceKernelDelayThread(10000);
+    } while (release_pad.Buttons);
+}
+
 void vb_run(int frameskip, bool swap_display, bool fps_counter)
 {
     g_frameskip_level = frameskip < 0 ? 0 : (frameskip > 3 ? 3 : frameskip);
