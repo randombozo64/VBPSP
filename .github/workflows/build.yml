@@ -85,7 +85,7 @@ jobs:
               '  FILE *romCheck = fopen(rom_filename, "rb");\n'
               '  if (!romCheck) { WriteLog("ROM file could not be opened"); sceKernelExitGame(); return 0; }\n'
               '  fclose(romCheck);\n  WriteLog("ROM file opened successfully");\n'
-              '  core = new Core(rom_filename);\n  WriteLog("Core constructor undefined");',
+              '  core = new Core(rom_filename);\n  WriteLog("Core constructor completed");',
               "ROM startup diagnostics"
           )
           replace_once(
@@ -96,9 +96,9 @@ jobs:
           replace_once(
               r'while\s*\(running\)\s*\{\s*core->runFrame\(\);',
               'bool firstFrame = true;\n    while (running) {\n        core->runFrame();\n'
-              '        if (firstFrame) { WriteLog("First emulation frame undefined"); firstFrame = false; }\n'
+              '        if (firstFrame) { WriteLog("First emulation frame completed"); firstFrame = false; }\n'
               '        static unsigned int diagnosticFrames = 0;\n'
-              '        if ((++diagnosticFrames % 120) == 0) { char status[96]; snprintf(status, sizeof(status), "Emulation frames undefined: %u", diagnosticFrames); WriteLog(status); }',
+              '        if ((++diagnosticFrames % 120) == 0) { char status[96]; snprintf(status, sizeof(status), "Emulation frames completed: %u", diagnosticFrames); WriteLog(status); }',
               "first-frame diagnostic"
           )
           main.write_text(data)
