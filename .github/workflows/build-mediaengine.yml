@@ -2,6 +2,8 @@ name: Build PSP MediaEngine PRX
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ ds-psp ]
 
 permissions:
   contents: read
