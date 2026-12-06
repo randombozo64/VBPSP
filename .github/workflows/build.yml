@@ -61,6 +61,31 @@ jobs:
               ],
 
           }
+          main = Path("psp/main.cpp")
+          data = main.read_text()
+          diagnostics = [
+              ('fd = fopen("log.txt", "a");\n\tfprintf(fd, "%s\\n", msg);\n\tfclose(fd);',
+               'fd = fopen("log.txt", "a");\n\tif (!fd) return;\n\tfprintf(fd, "%s\\n", msg);\n\tfclose(fd);'),
+              ('ROM_CHOOSER();\n\n\tcore = new Core(rom_filename);',
+               'ROM_CHOOSER();\n\tWriteLog("ROM chooser returned");\n'
+               '\tif (rom_filename[0] == 0) { WriteLog("No ROM selected"); sceKernelExitGame(); return 0; }\n'
+               '\tFILE *romCheck = fopen(rom_filename, "rb");\n'
+               '\tif (!romCheck) { WriteLog("ROM file could not be opened"); sceKernelExitGame(); return 0; }\n'
+               '\tfclose(romCheck);\n\tWriteLog("ROM file opened successfully");\n'
+               '\tcore = new Core(rom_filename);\n\tWriteLog("Core constructor completed");'),
+              ('core->cartridge.resizeNdsSave(selectionToSize(memory));',
+               'WriteLog("Entering emulation loop");\n\tcore->cartridge.resizeNdsSave(selectionToSize(memory));'),
+              ('while (running){\n\t\tcore->runFrame();',
+               'bool firstFrame = true;\n\twhile (running){\n\t\tcore->runFrame();\n'
+               '\t\tif (firstFrame) { WriteLog("First emulation frame completed"); firstFrame = false; }'),
+          ]
+          for old, new in diagnostics:
+              count = data.count(old)
+              if count != 1:
+                  raise SystemExit(f"psp/main.cpp: expected one diagnostic patch match, found {count}")
+              data = data.replace(old, new, 1)
+          main.write_text(data)
+
           for filename, replacements in changes.items():
               path = Path(filename)
               data = path.read_text()
