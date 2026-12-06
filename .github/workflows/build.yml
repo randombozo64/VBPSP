@@ -71,7 +71,7 @@ jobs:
         run: |
           sed -i '/ifneq ($(STATIC_LINKING), 1)/i ifeq ($(platform), psp1)\nSOURCES_C += $(LIBRETRO_COMM_DIR)/compat/compat_strl.c $(LIBRETRO_COMM_DIR)/compat/compat_snprintf.c\nendif' Makefile.common
           make clean
-          make platform=psp1 FLAGS+=' -O3 -fomit-frame-pointer -fstrict-aliasing -DINLINE=inline -I.'
+          make platform=psp1 FLAGS+=' -O3 -fomit-frame-pointer -fstrict-aliasing -DINLINE=inline -I. -Ilibretro-common/include'
           test -s mednafen_vb_libretro_psp1.a
 
       - name: Locate PSP file I/O library
