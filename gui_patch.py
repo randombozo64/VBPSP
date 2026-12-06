@@ -307,6 +307,11 @@ void DrawROMList(const f_list *files, int page, int pos)
     line(29, "  X  INSERT CARTRIDGE     O  BACK     L/R  PAGE", C_WHITE);
 }
 '''
+# Avoid the debug-screen clear/redraw flash that caused the menu's CRT-like flicker.
+gui = gui.replace('pspDebugScreenPrintf("%s", s);',
+                  'pspDebugScreenPrintf("%-58.58s", s);')
+gui = gui.replace('    pspDebugScreenClear();\n    line(0,',
+                  '    line(0,')
 gui_path.write_text(gui)
 
 header = gui_header.read_text()
