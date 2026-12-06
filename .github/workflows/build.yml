@@ -72,11 +72,12 @@ jobs:
                   raise SystemExit(f"psp/main.cpp: expected one {label} match, found {count}")
 
           # Match whitespace flexibly: upstream has changed tabs to spaces.
-          replace_once(
-              r'fd = fopen\("log\.txt", "a"\);\s*fprintf\(fd, "%s\\n", msg\);\s*fclose\(fd\);',
-              'fd = fopen("log.txt", "a");\n\tif (!fd) return;\n\tfprintf(fd, "%s\\n", msg);\n\tfclose(fd);',
-              "safe log writer"
-          )
+          old_log = 'fd = fopen("log.txt", "a");\n\tfprintf(fd, "%s\\n", msg);\n\tfclose(fd);'
+          new_log = 'fd = fopen("log.txt", "a");\n\tif (!fd) return;\n\tfprintf(fd, "%s\\n", msg);\n\tfclose(fd);'
+          if data.count(old_log) != 1:
+              raise SystemExit("psp/main.cpp: expected one log writer match")
+          data = data.replace(old_log, new_log, 1)
+          data = data.replace("void WriteLog(char* msg)", "void WriteLog(const char* msg)", 1)
           replace_once(
               r'ROM_CHOOSER\(\);\s*core = new Core\(rom_filename\);',
               'ROM_CHOOSER();\n  WriteLog("ROM chooser returned");\n'
