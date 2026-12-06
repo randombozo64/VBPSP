@@ -14,6 +14,7 @@ static unsigned char *g_rom = 0;
 static unsigned int g_rom_size = 0;
 static unsigned int g_pad = 0;
 static unsigned int g_audio_channel = 0xFFFFFFFFu;
+static enum retro_pixel_format g_pixel_format = RETRO_PIXEL_FORMAT_0RGB1555;
 static unsigned int __attribute__((aligned(16))) g_framebuffer[512 * 272];
 
 extern "C" {
@@ -38,6 +39,12 @@ static bool environment_cb(unsigned command, void *data)
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
         if (data) { ((struct retro_log_callback *)data)->log = log_message; return true; }
         return false;
+    case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
+        if (!data) return false;
+        g_pixel_format = *(enum retro_pixel_format *)data;
+        return g_pixel_format == RETRO_PIXEL_FORMAT_0RGB1555 ||
+               g_pixel_format == RETRO_PIXEL_FORMAT_XRGB8888 ||
+               g_pixel_format == RETRO_PIXEL_FORMAT_RGB565;
     case RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL:
     case RETRO_ENVIRONMENT_SET_GEOMETRY:
     case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO:
@@ -57,7 +64,6 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
     if (!data || !width || !height || width > 1024 || height > 448)
         return;
 
-    const unsigned int *src = (const unsigned int *)data;
     unsigned int out_w = width;
     unsigned int out_h = height;
     if (out_w > 480) { out_h = (unsigned long long)out_h * 480 / out_w; out_w = 480; }
@@ -68,13 +74,24 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
 
     for (unsigned y = 0; y < out_h; ++y) {
         unsigned sy = (unsigned long long)y * height / out_h;
-        const unsigned int *row = (const unsigned int *)((const unsigned char *)data + sy * pitch);
+        const unsigned char *row = (const unsigned char *)data + sy * pitch;
         for (unsigned x = 0; x < out_w; ++x) {
             unsigned sx = (unsigned long long)x * width / out_w;
-            unsigned int p = row[sx];
-            unsigned int r = (p >> 16) & 255;
-            unsigned int g = (p >> 8) & 255;
-            unsigned int b = p & 255;
+            unsigned int r, g, b;
+            if (g_pixel_format == RETRO_PIXEL_FORMAT_XRGB8888) {
+                unsigned int p = ((const unsigned int *)row)[sx];
+                r = (p >> 16) & 255; g = (p >> 8) & 255; b = p & 255;
+            } else if (g_pixel_format == RETRO_PIXEL_FORMAT_RGB565) {
+                unsigned short p = ((const unsigned short *)row)[sx];
+                r = ((p >> 11) & 31) * 255 / 31;
+                g = ((p >> 5) & 63) * 255 / 63;
+                b = (p & 31) * 255 / 31;
+            } else {
+                unsigned short p = ((const unsigned short *)row)[sx];
+                r = ((p >> 10) & 31) * 255 / 31;
+                g = ((p >> 5) & 31) * 255 / 31;
+                b = (p & 31) * 255 / 31;
+            }
             g_framebuffer[(y + yoff) * 512 + x + xoff] = 0xFF000000u | (r << 16) | (g << 8) | b;
         }
     }
@@ -167,6 +184,8 @@ void vb_run(int frameskip, bool swap_display)
     retro_set_input_poll(input_poll_cb);
     retro_set_input_state(input_state_cb);
     retro_init();
+    pspDebugScreenPrintf("Beetle initialized. Loading ROM...\\n");
+    sceDisplayWaitVblankStart();
 
     struct retro_game_info game;
     memset(&game, 0, sizeof(game));
@@ -181,6 +200,8 @@ void vb_run(int frameskip, bool swap_display)
         return;
     }
 
+    pspDebugScreenPrintf("ROM loaded. Starting emulation...\\n");
+    sceDisplayWaitVblankStart();
     g_audio_channel = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, 2048, PSP_AUDIO_FORMAT_STEREO);
     SceCtrlData pad;
     bool running = true;
