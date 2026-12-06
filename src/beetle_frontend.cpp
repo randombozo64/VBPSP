@@ -25,6 +25,8 @@ static bool g_fps_enabled = false;
 static unsigned int g_fps_value = 0;
 static unsigned int g_fps_frames = 0;
 static unsigned long long g_fps_time = 0;
+static int g_3d_mode = 0;
+static const char *g_3d_mode_value = "anaglyph";
 
 extern "C" {
 void retro_set_environment(retro_environment_t);
@@ -54,6 +56,31 @@ static bool environment_cb(unsigned command, void *data)
         return g_pixel_format == RETRO_PIXEL_FORMAT_0RGB1555 ||
                g_pixel_format == RETRO_PIXEL_FORMAT_XRGB8888 ||
                g_pixel_format == RETRO_PIXEL_FORMAT_RGB565;
+    case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION:
+        if (!data) return false;
+        *(unsigned *)data = 0; /* Force the legacy variables interface supported below. */
+        return true;
+    case RETRO_ENVIRONMENT_SET_VARIABLES:
+        return true; /* The PSP menu supplies the selected value via GET_VARIABLE. */
+    case RETRO_ENVIRONMENT_GET_VARIABLE:
+        if (!data) return false;
+        {
+            struct retro_variable *var = (struct retro_variable *)data;
+            if (var->key && strcmp(var->key, "vb_3dmode") == 0) {
+                static const char *modes[] = { "anaglyph", "side-by-side", "vli", "hli", "cyberscope" };
+                var->value = modes[g_3d_mode];
+                return true;
+            }
+            if (var->key && strcmp(var->key, "vb_anaglyph_preset") == 0) {
+                var->value = "red & cyan";
+                return true;
+            }
+        }
+        return false;
+    case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
+        if (!data) return false;
+        *(bool *)data = false;
+        return true;
     case RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL:
     case RETRO_ENVIRONMENT_SET_GEOMETRY:
     case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO:
@@ -232,7 +259,7 @@ bool vb_load_rom(const char *path)
     return true;
 }
 
-void vb_run(int frameskip, bool swap_display, bool fps_counter)
+void vb_set_3d_mode(int mode)\n{\n    g_3d_mode = mode < 0 ? 0 : (mode > 4 ? 4 : mode);\n}\n\nvoid vb_run(int frameskip, bool swap_display, bool fps_counter)
 {
     g_frameskip_level = frameskip < 0 ? 0 : (frameskip > 3 ? 3 : frameskip);
     g_video_frame_counter = 0;
