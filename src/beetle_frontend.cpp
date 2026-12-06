@@ -1,0 +1,196 @@
+#include "vb_core.h"
+#include "libretro.h"
+#include <pspkernel.h>
+#include <pspdisplay.h>
+#include <pspctrl.h>
+#include <pspaudio.h>
+#include <pspiofilemgr.h>
+#include <cstdlib>
+#include <cstring>
+#include <cstdio>
+
+static unsigned char *g_rom = 0;
+static unsigned int g_rom_size = 0;
+static unsigned int g_pad = 0;
+static unsigned int g_audio_channel = 0xFFFFFFFFu;
+static unsigned int __attribute__((aligned(16))) g_framebuffer[512 * 272];
+
+extern "C" {
+void retro_set_environment(retro_environment_t);
+void retro_set_video_refresh(retro_video_refresh_t);
+void retro_set_audio_sample(retro_audio_sample_t);
+void retro_set_audio_sample_batch(retro_audio_sample_batch_t);
+void retro_set_input_poll(retro_input_poll_t);
+void retro_set_input_state(retro_input_state_t);
+void retro_init(void);
+void retro_deinit(void);
+bool retro_load_game(const struct retro_game_info *);
+void retro_unload_game(void);
+void retro_run(void);
+}
+
+static void log_message(enum retro_log_level, const char *, ...) {}
+
+static bool environment_cb(unsigned command, void *data)
+{
+    switch (command) {
+    case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
+        if (data) { ((struct retro_log_callback *)data)->log = log_message; return true; }
+        return false;
+    case RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL:
+    case RETRO_ENVIRONMENT_SET_GEOMETRY:
+    case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO:
+        return true;
+    case RETRO_ENVIRONMENT_GET_VARIABLE:
+    case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
+    case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
+    case RETRO_ENVIRONMENT_GET_PERF_INTERFACE:
+        return false;
+    default:
+        return false;
+    }
+}
+
+static void video_cb(const void *data, unsigned width, unsigned height, size_t pitch)
+{
+    if (!data || !width || !height || width > 1024 || height > 448)
+        return;
+
+    const unsigned int *src = (const unsigned int *)data;
+    unsigned int out_w = width;
+    unsigned int out_h = height;
+    if (out_w > 480) { out_h = (unsigned long long)out_h * 480 / out_w; out_w = 480; }
+    if (out_h > 272) { out_w = (unsigned long long)out_w * 272 / out_h; out_h = 272; }
+    unsigned int xoff = (480 - out_w) / 2;
+    unsigned int yoff = (272 - out_h) / 2;
+    memset(g_framebuffer, 0, sizeof(g_framebuffer));
+
+    for (unsigned y = 0; y < out_h; ++y) {
+        unsigned sy = (unsigned long long)y * height / out_h;
+        const unsigned int *row = (const unsigned int *)((const unsigned char *)data + sy * pitch);
+        for (unsigned x = 0; x < out_w; ++x) {
+            unsigned sx = (unsigned long long)x * width / out_w;
+            unsigned int p = row[sx];
+            unsigned int r = (p >> 16) & 255;
+            unsigned int g = (p >> 8) & 255;
+            unsigned int b = p & 255;
+            g_framebuffer[(y + yoff) * 512 + x + xoff] = 0xFF000000u | (r << 16) | (g << 8) | b;
+        }
+    }
+}
+
+static void audio_batch_cb(const int16_t *data, size_t frames)
+{
+    if (!data || !frames || g_audio_channel == 0xFFFFFFFFu) return;
+    while (frames) {
+        unsigned n = frames > 2048 ? 2048 : (unsigned)frames;
+        sceAudioOutputPannedBlocking(g_audio_channel, PSP_AUDIO_VOLUME_MAX, PSP_AUDIO_VOLUME_MAX, (void *)data);
+        data += n * 2;
+        frames -= n;
+    }
+}
+
+static void audio_cb(int16_t left, int16_t right)
+{
+    int16_t pair[2] = { left, right };
+    audio_batch_cb(pair, 1);
+}
+
+static void input_poll_cb(void)
+{
+    SceCtrlData pad;
+    sceCtrlReadBufferPositive(&pad, 1);
+    g_pad = pad.Buttons;
+}
+
+static int16_t input_state_cb(unsigned port, unsigned device, unsigned index, unsigned id)
+{
+    if (port != 0 || device != RETRO_DEVICE_JOYPAD || index != 0) return 0;
+    unsigned mask = 0;
+    switch (id) {
+    case RETRO_DEVICE_ID_JOYPAD_A: mask = PSP_CTRL_CROSS; break;
+    case RETRO_DEVICE_ID_JOYPAD_B: mask = PSP_CTRL_CIRCLE; break;
+    case RETRO_DEVICE_ID_JOYPAD_START: mask = PSP_CTRL_START; break;
+    case RETRO_DEVICE_ID_JOYPAD_SELECT: mask = PSP_CTRL_SELECT; break;
+    case RETRO_DEVICE_ID_JOYPAD_UP: mask = PSP_CTRL_UP; break;
+    case RETRO_DEVICE_ID_JOYPAD_DOWN: mask = PSP_CTRL_DOWN; break;
+    case RETRO_DEVICE_ID_JOYPAD_LEFT: mask = PSP_CTRL_LEFT; break;
+    case RETRO_DEVICE_ID_JOYPAD_RIGHT: mask = PSP_CTRL_RIGHT; break;
+    case RETRO_DEVICE_ID_JOYPAD_L: mask = PSP_CTRL_LTRIGGER; break;
+    case RETRO_DEVICE_ID_JOYPAD_R: mask = PSP_CTRL_RTRIGGER; break;
+    default: return 0;
+    }
+    return (g_pad & mask) ? 1 : 0;
+}
+
+bool vb_load_rom(const char *path)
+{
+    if (g_rom) { free(g_rom); g_rom = 0; g_rom_size = 0; }
+    SceUID fd = sceIoOpen(path, PSP_O_RDONLY, 0);
+    if (fd < 0) return false;
+    SceOff size = sceIoLseek(fd, 0, PSP_SEEK_END);
+    sceIoLseek(fd, 0, PSP_SEEK_SET);
+    if (size < 256 || size > 0x01000000 || (size & (size - 1))) {
+        sceIoClose(fd); return false;
+    }
+    g_rom = (unsigned char *)malloc((size_t)size);
+    if (!g_rom) { sceIoClose(fd); return false; }
+    int got = sceIoRead(fd, g_rom, (unsigned int)size);
+    sceIoClose(fd);
+    if (got != size) { free(g_rom); g_rom = 0; return false; }
+    g_rom_size = (unsigned int)size;
+    return true;
+}
+
+void vb_run(int frameskip, bool swap_display)
+{
+    (void)frameskip;
+    (void)swap_display;
+    if (!g_rom || !g_rom_size) return;
+
+    pspDebugScreenClear();
+    pspDebugScreenPrintf("Starting Beetle VB...\n");
+    sceDisplaySetMode(0, 480, 272);
+    sceDisplaySetFrameBuf(g_framebuffer, 512, PSP_DISPLAY_PIXEL_FORMAT_8888, PSP_DISPLAY_SETBUF_IMMEDIATE);
+    memset(g_framebuffer, 0, sizeof(g_framebuffer));
+
+    retro_set_environment(environment_cb);
+    retro_set_video_refresh(video_cb);
+    retro_set_audio_sample(audio_cb);
+    retro_set_audio_sample_batch(audio_batch_cb);
+    retro_set_input_poll(input_poll_cb);
+    retro_set_input_state(input_state_cb);
+    retro_init();
+
+    struct retro_game_info game;
+    memset(&game, 0, sizeof(game));
+    game.data = g_rom;
+    game.size = g_rom_size;
+    bool loaded = retro_load_game(&game);
+    if (!loaded) {
+        pspDebugScreenPrintf("Beetle VB could not load this ROM.\nPress O to return.");
+        SceCtrlData p;
+        do { sceCtrlReadBufferPositive(&p, 1); sceKernelDelayThread(16000); } while (!(p.Buttons & PSP_CTRL_CIRCLE));
+        retro_deinit();
+        return;
+    }
+
+    g_audio_channel = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, 2048, PSP_AUDIO_FORMAT_STEREO);
+    SceCtrlData pad;
+    bool running = true;
+    while (running) {
+        input_poll_cb();
+        if (g_pad & PSP_CTRL_CIRCLE) running = false;
+        else {
+            retro_run();
+            sceDisplayWaitVblankStart();
+        }
+    }
+
+    retro_unload_game();
+    retro_deinit();
+    if (g_audio_channel != 0xFFFFFFFFu) {
+        sceAudioChRelease(g_audio_channel);
+        g_audio_channel = 0xFFFFFFFFu;
+    }
+}
