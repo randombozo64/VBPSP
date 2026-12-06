@@ -96,7 +96,9 @@ jobs:
           replace_once(
               r'while\s*\(running\)\s*\{\s*core->runFrame\(\);',
               'bool firstFrame = true;\n    while (running) {\n        core->runFrame();\n'
-              '        if (firstFrame) { WriteLog("First emulation frame completed"); firstFrame = false; }',
+              '        if (firstFrame) { WriteLog("First emulation frame completed"); firstFrame = false; }\\n'
+              '        static unsigned int diagnosticFrames = 0;\\n'
+              '        if ((++diagnosticFrames % 120) == 0) { char status[96]; snprintf(status, sizeof(status), "Emulation frames completed: %u", diagnosticFrames); WriteLog(status); }',
               "first-frame diagnostic"
           )
           main.write_text(data)
