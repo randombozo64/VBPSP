@@ -12,7 +12,7 @@ CFLAGS = -O2 -G0 -Wall -Wextra -std=c++11
 CXXFLAGS = $(CFLAGS)
 ASFLAGS = $(CFLAGS)
 
-LIBS = -lstdc++ -lpspdebug -lpspdisplay -lpspctrl -lpsppower -lpspge
+LIBS = beetle-vb/mednafen_vb_libretro_psp1.a -lstdc++ -lpspdebug -lpspdisplay -lpspctrl -lpsppower -lpspge -lm -lz
 
 BUILD_PRX = 1
 EXTRA_TARGETS = EBOOT.PBP
