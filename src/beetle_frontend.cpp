@@ -12,6 +12,11 @@
 
 static unsigned char *g_rom = 0;
 static unsigned int g_rom_size = 0;
+static char g_rom_path[256] = {0};
+static int g_save_slot = 0;
+static bool g_suppress_input = false;
+static unsigned int g_state_feedback = 0;
+static unsigned long long g_state_feedback_until = 0;
 static unsigned int g_pad = 0;
 static unsigned int g_audio_channel = 0xFFFFFFFFu;
 static enum retro_pixel_format g_pixel_format = RETRO_PIXEL_FORMAT_0RGB1555;
@@ -40,6 +45,9 @@ void retro_deinit(void);
 bool retro_load_game(const struct retro_game_info *);
 void retro_unload_game(void);
 void retro_run(void);
+size_t retro_serialize_size(void);
+bool retro_serialize(void *, size_t);
+bool retro_unserialize(const void *, size_t);
 }
 
 static void log_message(enum retro_log_level, const char *, ...) {}
@@ -207,6 +215,12 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
         }
     }
     draw_fps_overlay(dst);
+    if (g_state_feedback && sceKernelGetSystemTimeWide() < g_state_feedback_until) {
+        unsigned int color = g_state_feedback == 1 ? 0xFF00FF00u : (g_state_feedback == 2 ? 0xFF0000FFu : 0xFFFFFFFFu);
+        for (unsigned yy = 0; yy < 4; ++yy)
+            for (unsigned xx = 8; xx < 8 + (unsigned)(g_save_slot + 1) * 24; ++xx)
+                dst[(yy + 2) * 512 + xx] = color;
+    }
     g_frame_ready = true;
 }
 
@@ -236,7 +250,54 @@ static void input_poll_cb(void)
 {
     SceCtrlData pad;
     sceCtrlReadBufferPositive(&pad, 1);
-    g_pad = pad.Buttons;
+    g_pad = g_suppress_input ? 0 : pad.Buttons;
+}
+
+static void state_path(char *out, size_t cap)
+{
+    const char *base = strrchr(g_rom_path, '/');
+    base = base ? base + 1 : g_rom_path;
+    char name[96]; size_t n = 0;
+    while (*base && *base != '.' && n + 1 < sizeof(name)) {
+        char c = *base++;
+        name[n++] = ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_') ? c : '_';
+    }
+    if (!n) { memcpy(name, "game", 5); n = 4; } else name[n] = 0;
+    snprintf(out, cap, "ms0:/VBPSP_STATES/%s.slot%d", name, g_save_slot + 1);
+}
+
+static bool save_state_now()
+{
+    size_t size = retro_serialize_size();
+    if (!size || size > 16 * 1024 * 1024) return false;
+    unsigned char *data = (unsigned char *)malloc(size);
+    if (!data) return false;
+    bool ok = retro_serialize(data, size);
+    if (ok) {
+        sceIoMkdir("ms0:/VBPSP_STATES", 0777);
+        char path[256]; state_path(path, sizeof(path));
+        SceUID fd = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+        if (fd < 0) ok = false;
+        else { int written = sceIoWrite(fd, data, size); sceIoClose(fd); ok = written == (int)size; }
+    }
+    free(data); return ok;
+}
+
+static bool load_state_now()
+{
+    size_t size = retro_serialize_size();
+    if (!size || size > 16 * 1024 * 1024) return false;
+    char path[256]; state_path(path, sizeof(path));
+    SceUID fd = sceIoOpen(path, PSP_O_RDONLY, 0);
+    if (fd < 0) return false;
+    SceOff file_size = sceIoLseek(fd, 0, PSP_SEEK_END);
+    sceIoLseek(fd, 0, PSP_SEEK_SET);
+    if (file_size != (SceOff)size) { sceIoClose(fd); return false; }
+    unsigned char *data = (unsigned char *)malloc(size);
+    if (!data) { sceIoClose(fd); return false; }
+    int got = sceIoRead(fd, data, size); sceIoClose(fd);
+    bool ok = got == (int)size && retro_unserialize(data, size);
+    free(data); return ok;
 }
 
 static unsigned int g_button_mapping[10] = { PSP_CTRL_CROSS, PSP_CTRL_CIRCLE, PSP_CTRL_START, PSP_CTRL_SELECT, PSP_CTRL_UP, PSP_CTRL_DOWN, PSP_CTRL_LEFT, PSP_CTRL_RIGHT, PSP_CTRL_LTRIGGER, PSP_CTRL_RTRIGGER };
@@ -268,6 +329,7 @@ bool vb_load_rom(const char *path)
     sceIoClose(fd);
     if (got != size) { free(g_rom); g_rom = 0; return false; }
     g_rom_size = (unsigned int)size;
+    strncpy(g_rom_path, path, sizeof(g_rom_path) - 1); g_rom_path[sizeof(g_rom_path) - 1] = 0;
     return true;
 }
 
@@ -325,7 +387,19 @@ void vb_run(int frameskip, bool swap_display, bool fps_counter)
     bool running = true;
     while (running) {
         input_poll_cb();
-        if ((g_pad & (PSP_CTRL_START | PSP_CTRL_SELECT)) == (PSP_CTRL_START | PSP_CTRL_SELECT)) running = false;
+        unsigned int raw = g_pad;
+        g_suppress_input = false;
+        if ((raw & (PSP_CTRL_START | PSP_CTRL_SELECT)) == (PSP_CTRL_START | PSP_CTRL_SELECT)) running = false;
+        else if ((raw & (PSP_CTRL_SELECT | PSP_CTRL_LEFT)) == (PSP_CTRL_SELECT | PSP_CTRL_LEFT)) {
+            g_save_slot = (g_save_slot + 2) % 3; g_state_feedback = 3; g_state_feedback_until = sceKernelGetSystemTimeWide() + 700000ULL; g_suppress_input = true;
+        } else if ((raw & (PSP_CTRL_SELECT | PSP_CTRL_RIGHT)) == (PSP_CTRL_SELECT | PSP_CTRL_RIGHT)) {
+            g_save_slot = (g_save_slot + 1) % 3; g_state_feedback = 3; g_state_feedback_until = sceKernelGetSystemTimeWide() + 700000ULL; g_suppress_input = true;
+        } else if ((raw & (PSP_CTRL_SELECT | PSP_CTRL_LTRIGGER)) == (PSP_CTRL_SELECT | PSP_CTRL_LTRIGGER)) {
+            g_state_feedback = save_state_now() ? 1 : 2; g_state_feedback_until = sceKernelGetSystemTimeWide() + 1000000ULL; g_suppress_input = true;
+        } else if ((raw & (PSP_CTRL_SELECT | PSP_CTRL_RTRIGGER)) == (PSP_CTRL_SELECT | PSP_CTRL_RTRIGGER)) {
+            g_state_feedback = load_state_now() ? 1 : 2; g_state_feedback_until = sceKernelGetSystemTimeWide() + 1000000ULL; g_suppress_input = true;
+        }
+        if (g_suppress_input) { g_pad = 0; sceKernelDelayThread(160000); }
         else {
             retro_run();
             if (g_frame_ready) {
