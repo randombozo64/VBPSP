@@ -65,8 +65,15 @@ bool browse_rom(char *out_path, unsigned int out_size)
         if (pad.Buttons & PSP_CTRL_CIRCLE) {
             sceKernelDelayThread(180000);
             if (!strcmp(current, "ms0:/")) return false;
-            char *slash = strrchr(current, '/'); if (slash && slash > current+4) *(slash+1)=0;
-            else strcpy(current, "ms0:/");
+            size_t current_len = strlen(current);
+            while (current_len > 5 && current[current_len - 1] == '/') current[--current_len] = 0;
+            char *slash = strrchr(current, '/');
+            if (slash && slash >= current + 4) {
+                if (slash == current + 4) current[5] = 0;
+                else slash[1] = 0;
+            } else {
+                strcpy(current, "ms0:/");
+            }
             cursor=0;
         }
         if (pad.Buttons & PSP_CTRL_CROSS && count) {
