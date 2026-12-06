@@ -69,7 +69,7 @@ jobs:
           # can safely skip longer periods while still stopping before every event.
           python3 - <<'PY'
           from pathlib import Path
-          p = Path('beetle-vb/mednafen/vb/../..') / 'libretro.cpp'
+          p = Path('beetle-vb/libretro.cpp')
           s = p.read_text()
           old = 'period > 0 && period < 256 && limit > timestamp'
           new = 'period > 0 && limit > timestamp'
