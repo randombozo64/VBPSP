@@ -335,7 +335,7 @@ bool vb_load_rom(const char *path)
 
 void vb_set_3d_mode(int mode)
 {
-    g_3d_mode = mode < 0 ? 0 : (mode > 4 ? 4 : mode);
+    g_3d_mode = mode < 0 ? 0 : (mode > 5 ? 5 : mode);
 }
 
 void vb_run(int frameskip, bool swap_display, bool fps_counter)
