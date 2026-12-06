@@ -57,6 +57,7 @@ jobs:
               "gpu_3d_renderer.cpp": [
                   ("uint16_t *Gpu3DRenderer::getFramebuffer(int line)", "uint32_t *Gpu3DRenderer::getFramebuffer(int line)"),
                   ("uint16_t *pixel = &framebuffer[line * 256 + i];", "uint32_t *pixel = &framebuffer[line * 256 + i];"),
+                  ("uint16_t *pixel = &framebuffer[line * 256 + x];", "uint32_t *pixel = &framebuffer[line * 256 + x];"),
               ],
           }
           for filename, replacements in changes.items():
