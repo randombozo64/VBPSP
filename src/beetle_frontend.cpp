@@ -239,24 +239,17 @@ static void input_poll_cb(void)
     g_pad = pad.Buttons;
 }
 
+static unsigned int g_button_mapping[10] = { PSP_CTRL_CROSS, PSP_CTRL_CIRCLE, PSP_CTRL_START, PSP_CTRL_SELECT, PSP_CTRL_UP, PSP_CTRL_DOWN, PSP_CTRL_LEFT, PSP_CTRL_RIGHT, PSP_CTRL_LTRIGGER, PSP_CTRL_RTRIGGER };
+void vb_set_button_mapping(const unsigned int *mapping)
+{
+    if (mapping) memcpy(g_button_mapping, mapping, sizeof(g_button_mapping));
+}
 static int16_t input_state_cb(unsigned port, unsigned device, unsigned index, unsigned id)
 {
     if (port != 0 || device != RETRO_DEVICE_JOYPAD || index != 0) return 0;
-    unsigned mask = 0;
-    switch (id) {
-    case RETRO_DEVICE_ID_JOYPAD_A: mask = PSP_CTRL_CROSS; break;
-    case RETRO_DEVICE_ID_JOYPAD_B: mask = PSP_CTRL_CIRCLE; break;
-    case RETRO_DEVICE_ID_JOYPAD_START: mask = PSP_CTRL_START; break;
-    case RETRO_DEVICE_ID_JOYPAD_SELECT: mask = PSP_CTRL_SELECT; break;
-    case RETRO_DEVICE_ID_JOYPAD_UP: mask = PSP_CTRL_UP; break;
-    case RETRO_DEVICE_ID_JOYPAD_DOWN: mask = PSP_CTRL_DOWN; break;
-    case RETRO_DEVICE_ID_JOYPAD_LEFT: mask = PSP_CTRL_LEFT; break;
-    case RETRO_DEVICE_ID_JOYPAD_RIGHT: mask = PSP_CTRL_RIGHT; break;
-    case RETRO_DEVICE_ID_JOYPAD_L: mask = PSP_CTRL_LTRIGGER; break;
-    case RETRO_DEVICE_ID_JOYPAD_R: mask = PSP_CTRL_RTRIGGER; break;
-    default: return 0;
-    }
-    return (g_pad & mask) ? 1 : 0;
+    static const unsigned char ids[10] = { RETRO_DEVICE_ID_JOYPAD_A, RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOYPAD_START, RETRO_DEVICE_ID_JOYPAD_SELECT, RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_DOWN, RETRO_DEVICE_ID_JOYPAD_LEFT, RETRO_DEVICE_ID_JOYPAD_RIGHT, RETRO_DEVICE_ID_JOYPAD_L, RETRO_DEVICE_ID_JOYPAD_R };
+    for (int i=0; i<10; ++i) if (id == ids[i]) return (g_pad & g_button_mapping[i]) ? 1 : 0;
+    return 0;
 }
 
 bool vb_load_rom(const char *path)
