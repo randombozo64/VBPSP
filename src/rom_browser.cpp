@@ -13,10 +13,38 @@
 
 struct Entry { char name[128]; bool dir; };
 static Entry entries[256];
+static const char *LAST_DIR_FILE = "ms0:/VBPSP_LASTDIR.TXT";
+
+static void save_last_directory(const char *path)
+{
+    SceUID fd = sceIoOpen(LAST_DIR_FILE, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+    if (fd >= 0) {
+        sceIoWrite(fd, path, (unsigned int)strlen(path));
+        sceIoClose(fd);
+    }
+}
+
+static bool load_last_directory(char *path, unsigned int path_size)
+{
+    SceUID fd = sceIoOpen(LAST_DIR_FILE, PSP_O_RDONLY, 0);
+    if (fd < 0) return false;
+    int n = sceIoRead(fd, path, path_size - 1);
+    sceIoClose(fd);
+    if (n <= 0) return false;
+    path[n] = 0;
+    while (n > 5 && (path[n - 1] == '\\n' || path[n - 1] == '\\r' || path[n - 1] == ' ')) path[--n] = 0;
+    if (n < 5 || strncmp(path, "ms0:/", 5) != 0) return false;
+    if (path[n - 1] != '/' && n + 1 < (int)path_size) { path[n++] = '/'; path[n] = 0; }
+    SceUID dir = sceIoDopen(path);
+    if (dir < 0) return false;
+    sceIoDclose(dir);
+    return true;
+}
 
 bool browse_rom(char *out_path, unsigned int out_size)
 {
     char current[256] = "ms0:/";
+    load_last_directory(current, sizeof(current));
     int count = 0, cursor = 0;
     SceCtrlData pad;
     while (1) {
@@ -82,7 +110,7 @@ bool browse_rom(char *out_path, unsigned int out_size)
             if (entries[cursor].dir) {
                 if (strlen(next)+1 < sizeof(current)) { strcat(next,"/"); strcpy(current,next); cursor=0; }
             } else {
-                if (strlen(next)+1 <= out_size) { strcpy(out_path,next); return true; }
+                if (strlen(next)+1 <= out_size) { save_last_directory(current); strcpy(out_path,next); return true; }
             }
         }
         sceKernelDelayThread(16000);
