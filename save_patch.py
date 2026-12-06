@@ -22,6 +22,17 @@ if "flashWriteEnable[2]" not in header:
         1
     )
 
+# New Super Mario Bros. regional ROMs use an 8 KiB EEPROM save.
+if "isNewSuperMarioBros()" not in header:
+    getter = "int getNdsSaveSize() { return ndsSaveSize; }"
+    if getter not in header:
+        raise SystemExit("Could not find public NDS save-size getter")
+    header = header.replace(
+        getter,
+        getter + "\n        bool isNewSuperMarioBros() const { return RomHeader[0x0C] == 'A' && RomHeader[0x0D] == '2' && RomHeader[0x0E] == 'D'; }",
+        1
+    )
+
 # Reset the serial transaction counter when software releases chip select.
 old_cnt = """    mask &= 0xE043;
     auxSpiCnt[cpu] = (auxSpiCnt[cpu] & ~mask) | (value & mask);"""
@@ -205,6 +216,16 @@ if old_guard not in cpp:
     raise SystemExit("Could not patch AUX SPI power-down guard")
 cpp = cpp.replace(old_guard, new_guard, 1)
 
+# Select the known 8 KiB EEPROM profile for New Super Mario Bros. after its header is loaded.
+main_path = root / "psp/main.cpp"
+main = main_path.read_text()
+core_marker = '  core = new Core(rom_filename);\\n  WriteLog("Core constructor completed");'
+core_replacement = core_marker + '\\n  if (core->cartridge.isNewSuperMarioBros()) {\\n      memory = 2;\\n      WriteLog("Detected New Super Mario Bros: using 8KB EEPROM save");\\n  }'
+if core_marker not in main:
+    raise SystemExit("Could not add New Super Mario Bros save-type detection")
+main = main.replace(core_marker, core_replacement, 1)
+
 cpp_path.write_text(cpp)
 h_path.write_text(header)
-print("Patched DS flash WREN/WRDI/status/page-program/sector-erase/chip-erase and save resizing.")
+main_path.write_text(main)
+print("Patched DS flash commands, save resizing, shutdown persistence, and New Super Mario Bros 8KB EEPROM detection.")
