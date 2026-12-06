@@ -413,7 +413,11 @@ void vb_run(int frameskip, bool swap_display, bool fps_counter)
         unsigned int raw = g_pad;
         g_suppress_input = false;
         if (raw & PSP_CTRL_SELECT) {
+            /* SELECT is a toggle, not a held pause condition. Drain the
+               button press before reading pause-menu navigation so the
+               opening press cannot immediately close the menu again. */
             g_pad = 0;
+            wait_release();
             sceDisplayWaitVblankStart();
             pspDebugScreenInit();
             bool paused = true;
@@ -434,12 +438,12 @@ void vb_run(int frameskip, bool swap_display, bool fps_counter)
                     if (i == 5) pspDebugScreenPrintf(": %s", g_fps_enabled ? "ON" : "OFF");
                 }
                 pspDebugScreenSetTextColor(0xFF888888); pspDebugScreenSetXY(8, 24);
-                pspDebugScreenPrintf("D-pad: move   X: choose   O/Select: resume");
+                pspDebugScreenPrintf("D-pad: move   X/Start: choose   O/Select: resume");
                 sceCtrlReadBufferPositive(&pad, 1);
                 if (pad.Buttons & PSP_CTRL_UP) { pause_selection = (pause_selection + 6) % 7; wait_release(); }
                 else if (pad.Buttons & PSP_CTRL_DOWN) { pause_selection = (pause_selection + 1) % 7; wait_release(); }
                 else if (pad.Buttons & (PSP_CTRL_CIRCLE | PSP_CTRL_SELECT)) { wait_release(); paused = false; }
-                else if (pad.Buttons & PSP_CTRL_CROSS) {
+                else if (pad.Buttons & (PSP_CTRL_CROSS | PSP_CTRL_START)) {
                     wait_release();
                     if (pause_selection == 0) paused = false;
                     else if (pause_selection == 1) {
