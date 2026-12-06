@@ -113,7 +113,10 @@ int main()
                 g_clock = (g_clock == 333) ? 300 : 333;
                 scePowerSetClockFrequency(g_clock, g_clock, g_clock/2);
                 redraw_menu = true;
-            } else {
+            } else if (selected == 4) {
+                g_fps_counter = !g_fps_counter;
+                redraw_menu = true;
+            } else if (selected == 5) {
                 pspDebugScreenClear();
                 pspDebugScreenPrintf("VBPSP development build\n\nX: return   O: exit\n");
                 sceCtrlReadBufferPositive(&pad, 1);
