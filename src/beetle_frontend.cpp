@@ -184,7 +184,7 @@ void vb_run(int frameskip, bool swap_display)
     bool running = true;
     while (running) {
         input_poll_cb();
-        if (g_pad & PSP_CTRL_CIRCLE) running = false;
+        if ((g_pad & (PSP_CTRL_START | PSP_CTRL_SELECT)) == (PSP_CTRL_START | PSP_CTRL_SELECT)) running = false;
         else {
             retro_run();
             sceDisplayWaitVblankStart();
@@ -193,6 +193,7 @@ void vb_run(int frameskip, bool swap_display)
 
     retro_unload_game();
     retro_deinit();
+    pspDebugScreenInit();
     if (g_audio_channel != 0xFFFFFFFFu) {
         sceAudioChRelease(g_audio_channel);
         g_audio_channel = 0xFFFFFFFFu;
