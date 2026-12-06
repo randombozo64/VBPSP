@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Patch NooDS-PSP's DS cartridge backup SPI and save-file handling."""
+from pathlib import Path
+import re
+import sys
+
+root = Path(sys.argv[1])
+cpp_path = root / "cartridge.cpp"
+h_path = root / "cartridge.h"
+
+cpp = cpp_path.read_text()
+header = h_path.read_text()
+
+# Track the write-enable latch and deep-power-down state independently for ARM7/ARM9.
+if "flashWriteEnable[2]" not in header:
+    marker = "uint8_t auxCommand[2] = {};"
+    if marker not in header:
+        raise SystemExit("Could not find cartridge AUX SPI state")
+    header = header.replace(
+        marker,
+        marker + "\n        bool flashWriteEnable[2] = {};\n        bool flashPowerDown[2] = {};",
+        1
+    )
+
+# Reset the serial transaction counter when software releases chip select.
+old_cnt = """    mask &= 0xE043;
+    auxSpiCnt[cpu] = (auxSpiCnt[cpu] & ~mask) | (value & mask);"""
+new_cnt = """    mask &= 0xE043;
+    uint16_t oldValue = auxSpiCnt[cpu];
+    auxSpiCnt[cpu] = (auxSpiCnt[cpu] & ~mask) | (value & mask);
+    if ((oldValue & BIT(6)) && !(auxSpiCnt[cpu] & BIT(6)))
+        auxWriteCount[cpu] = 0;"""
+if old_cnt not in cpp:
+    raise SystemExit("Could not patch AUXSPICNT chip-select handling")
+cpp = cpp.replace(old_cnt, new_cnt, 1)
+
+# Make the save-resize helper safe and functional, including first-time allocation.
+resize_impl = """void Cartridge::resizeSave(int newSize, uint8_t **save, int *saveSize, bool *saveDirty)
+{
+    if (newSize < 0) return;
+    if (newSize == *saveSize && (newSize == 0 || *save != nullptr)) return;
+
+    uint8_t *newSave = (newSize > 0) ? new uint8_t[newSize] : nullptr;
+    if (newSize > 0) {
+        memset(newSave, 0xFF, newSize * sizeof(uint8_t));
+        if (*save && *saveSize > 0) {
+            int copySize = (*saveSize < newSize) ? *saveSize : newSize;
+            memcpy(newSave, *save, copySize * sizeof(uint8_t));
+        }
+    }
+
+    if (*save) delete[] *save;
+    *save = newSave;
+    *saveSize = newSize;
+    if (saveDirty) *saveDirty = true;
+}"""
+cpp, count = re.subn(
+    r"void Cartridge::resizeSave\(int newSize, uint8_t \*\*save, int \*saveSize, bool \*saveDirty\)\s*\{.*?\n\}",
+    resize_impl, cpp, count=1, flags=re.S
+)
+if count != 1:
+    raise SystemExit("Could not replace empty resizeSave()")
+
+# Add SPI flash control/erase support while preserving the existing EEPROM handlers.
+flash_start = cpp.find("            case 0x40000: case 0x80000: case 0x100000: case 0x800000:")
+flash_end = cpp.find("\n            default:", flash_start)
+if flash_start < 0 or flash_end < 0:
+    raise SystemExit("Could not find NDS flash command switch")
+flash_end = cpp.find("\n            }\n            break;", flash_end)
+if flash_end < 0:
+    raise SystemExit("Could not find end of NDS flash command switch")
+flash_end += len("\n            }\n            break;")
+
+flash_case = """            case 0x40000: case 0x80000: case 0x100000: case 0x800000: // FLASH 256KB, 512KB, 1024KB, 8192KB
+            {
+                switch (auxCommand[cpu])
+                {
+                    case 0x03: // Read data bytes
+                    {
+                        if (auxWriteCount[cpu] < 4) {
+                            auxAddress[cpu] |= value << ((3 - auxWriteCount[cpu]) * 8);
+                            auxSpiData[cpu] = 0;
+                        } else {
+                            auxSpiData[cpu] = (auxAddress[cpu] < (uint32_t)ndsSaveSize) ? ndsSave[auxAddress[cpu]] : 0xFF;
+                            auxAddress[cpu]++;
+                        }
+                        break;
+                    }
+
+                    case 0x0A: // Page program
+                    {
+                        if (auxWriteCount[cpu] < 4) {
+                            auxAddress[cpu] |= value << ((3 - auxWriteCount[cpu]) * 8);
+                            auxSpiData[cpu] = 0;
+                        } else {
+                            if (flashWriteEnable[cpu] && auxAddress[cpu] < (uint32_t)ndsSaveSize) {
+                                ndsSave[auxAddress[cpu]] &= value;
+                                ndsSaveDirty = true;
+                            }
+                            // Serial flash page-program wraps within the current 256-byte page.
+                            auxAddress[cpu] = (auxAddress[cpu] & ~0xFFu) | ((auxAddress[cpu] + 1) & 0xFFu);
+                            auxSpiData[cpu] = 0;
+                        }
+                        break;
+                    }
+
+                    case 0x05: // Read status register: WIP is clear for synchronous operations; bit 1 is WEL
+                        auxSpiData[cpu] = flashWriteEnable[cpu] ? 0x02 : 0x00;
+                        break;
+
+                    case 0xD8: case 0x20: // Sector erase (4 KiB)
+                    {
+                        if (auxWriteCount[cpu] < 4) {
+                            auxAddress[cpu] |= value << ((3 - auxWriteCount[cpu]) * 8);
+                            auxSpiData[cpu] = 0;
+                            if (auxWriteCount[cpu] == 3 && flashWriteEnable[cpu]) {
+                                uint32_t base = auxAddress[cpu] & ~0xFFFu;
+                                if (base < (uint32_t)ndsSaveSize) {
+                                    uint32_t bytes = (uint32_t)ndsSaveSize - base;
+                                    if (bytes > 0x1000) bytes = 0x1000;
+                                    memset(&ndsSave[base], 0xFF, bytes);
+                                    ndsSaveDirty = true;
+                                }
+                                flashWriteEnable[cpu] = false;
+                            }
+                        }
+                        break;
+                    }
+
+                    case 0xDB: // 256-byte page erase (supported by some backup chips)
+                    {
+                        if (auxWriteCount[cpu] < 4) {
+                            auxAddress[cpu] |= value << ((3 - auxWriteCount[cpu]) * 8);
+                            auxSpiData[cpu] = 0;
+                            if (auxWriteCount[cpu] == 3 && flashWriteEnable[cpu]) {
+                                uint32_t base = auxAddress[cpu] & ~0xFFu;
+                                if (base < (uint32_t)ndsSaveSize) {
+                                    uint32_t bytes = (uint32_t)ndsSaveSize - base;
+                                    if (bytes > 0x100) bytes = 0x100;
+                                    memset(&ndsSave[base], 0xFF, bytes);
+                                    ndsSaveDirty = true;
+                                }
+                                flashWriteEnable[cpu] = false;
+                            }
+                        }
+                        break;
+                    }
+
+                    case 0x08: // IR-related
+                        auxSpiData[cpu] = (RomHeader[0xC] == 'I') ? 0xAA : 0;
+                        break;
+
+                    case 0x9F: // JEDEC ID (generic Macronix-compatible response)
+                        auxSpiData[cpu] = (auxWriteCount[cpu] == 1) ? 0xC2 :
+                                          (auxWriteCount[cpu] == 2) ? 0x20 : 0x13;
+                        break;
+
+                    default:
+                        printf("Write to AUX SPI with unknown FLASH command: 0x%X\\n", auxCommand[cpu]);
+                        auxSpiData[cpu] = 0;
+                        break;
+                }
+                break;
+            }"""
+cpp = cpp[:flash_start] + flash_case + cpp[flash_end:]
+
+# Handle single-byte commands at the command-byte boundary (CS must be asserted).
+old_cmd = """        auxCommand[cpu] = value;
+        auxAddress[cpu] = 0;
+        auxSpiData[cpu] = 0;"""
+new_cmd = """        auxCommand[cpu] = value;
+        auxAddress[cpu] = 0;
+        auxSpiData[cpu] = 0;
+
+        if (!flashPowerDown[cpu]) {
+            if (value == 0x06) flashWriteEnable[cpu] = true;       // Write enable
+            else if (value == 0x04) flashWriteEnable[cpu] = false; // Write disable
+            else if (value == 0xB9) flashPowerDown[cpu] = true;    // Deep power down
+            else if (value == 0xAB) flashPowerDown[cpu] = false;   // Release power down
+            else if ((value == 0xC7 || value == 0x60) && flashWriteEnable[cpu]) {
+                if (ndsSave && ndsSaveSize > 0) {
+                    memset(ndsSave, 0xFF, ndsSaveSize * sizeof(uint8_t));
+                    ndsSaveDirty = true;
+                }
+                flashWriteEnable[cpu] = false;
+            }
+        }"""
+if old_cmd not in cpp:
+    raise SystemExit("Could not patch AUX SPI command-byte handling")
+cpp = cpp.replace(old_cmd, new_cmd, 1)
+
+# Ignore SPI traffic while the emulated backup chip is in deep power-down, except release.
+old_guard = """    if (ndsSaveSize == 0) return;
+
+    if (auxWriteCount[cpu] == 0)"""
+new_guard = """    if (ndsSaveSize == 0) return;
+    if (flashPowerDown[cpu] && value != 0xAB) return;
+
+    if (auxWriteCount[cpu] == 0)"""
+if old_guard not in cpp:
+    raise SystemExit("Could not patch AUX SPI power-down guard")
+cpp = cpp.replace(old_guard, new_guard, 1)
+
+cpp_path.write_text(cpp)
+h_path.write_text(header)
+print("Patched DS flash WREN/WRDI/status/page-program/sector-erase/chip-erase and save resizing.")
