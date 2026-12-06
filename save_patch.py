@@ -63,13 +63,13 @@ if count != 1:
 
 # Add SPI flash control/erase support while preserving the existing EEPROM handlers.
 flash_start = cpp.find("            case 0x40000: case 0x80000: case 0x100000: case 0x800000:")
-flash_end = cpp.find("\n            default:", flash_start)
-if flash_start < 0 or flash_end < 0:
-    raise SystemExit("Could not find NDS flash command switch")
-flash_end = cpp.find("\n            }\n            break;", flash_end)
-if flash_end < 0:
-    raise SystemExit("Could not find end of NDS flash command switch")
-flash_end += len("\n            }\n            break;")
+flash_end_match = re.search(
+    r"\\n            default:\\s*\\{\\s*printf\\(\\"Write to AUX SPI with unknown save size",
+    cpp[flash_start:]
+) if flash_start >= 0 else None
+if flash_start < 0 or not flash_end_match:
+    raise SystemExit("Could not find NDS flash command switch boundary")
+flash_end = flash_start + flash_end_match.start()
 
 flash_case = """            case 0x40000: case 0x80000: case 0x100000: case 0x800000: // FLASH 256KB, 512KB, 1024KB, 8192KB
             {
