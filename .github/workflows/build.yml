@@ -1,10 +1,9 @@
-
-name: Build VBPSP for PSP
+name: Build NooDS for PSP
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ ds-psp ]
 
 permissions:
   contents: read
@@ -12,76 +11,49 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     env:
       PSPDEV: /opt/pspdev
-
     steps:
-      - name: Check out source
+      - name: Check out project
         uses: actions/checkout@v4
 
-      - name: Install build dependencies
+      - name: Install host dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            build-essential curl ca-certificates tar git \
-            autoconf automake libtool zlib1g-dev
+          sudo apt-get install -y build-essential curl ca-certificates tar git
 
-      - name: Download PSPDEV
+      - name: Install PSPDEV
         run: |
           curl -fL https://github.com/pspdev/pspdev/releases/latest/download/pspdev-ubuntu-latest-x86_64.tar.gz -o pspdev.tar.gz
           sudo mkdir -p /opt
           sudo tar -xzf pspdev.tar.gz -C /opt
-
-      - name: Set up PSPDEV environment
-        run: |
           echo "PSPDEV=/opt/pspdev" >> "$GITHUB_ENV"
           echo "/opt/pspdev/bin" >> "$GITHUB_PATH"
-
-      - name: Find PSP compiler
-        run: |
-          COMPILER=$(find /opt/pspdev -type f -name psp-gcc | head -n 1)
-          if [ -z "$COMPILER" ]; then
-            echo "PSP compiler was not found!"
-            exit 1
-          fi
+          COMPILER=$(find /opt/pspdev -type f -name psp-g++ | head -n 1)
+          test -n "$COMPILER"
           echo "$(dirname "$COMPILER")" >> "$GITHUB_PATH"
 
-      - name: Install PSP libraries
+      - name: Install PSPSDK libraries
         run: |
-          psp-pacman -Sy
+          psp-pacman -Sy --noconfirm
           psp-pacman -S --noconfirm psp-libraries
 
-      - name: Build and install standard PSPSDK
+      - name: Fetch NooDS-PSP source
         run: |
-          git clone --depth 1 https://github.com/pspdev/pspsdk.git
-          cd pspsdk
-          chmod +x build-and-install.sh
-          ./build-and-install.sh
+          git clone --depth 1 https://github.com/Xiro28/NooDS-PSP.git upstream-noods
+          test -f upstream-noods/psp/Makefile
+          test -f upstream-noods/gpu_3d_renderer.cpp
 
-      - name: Locate PSP file I/O library
-        run: |
-          echo "=== Searching entire PSPDEV folder ==="
-          find "$PSPDEV" -iname '*iofilemgr*' -print
-
-          echo "=== Checking expected library locations ==="
-          ls -la "$PSPDEV/psp/sdk/lib/"*io* 2>/dev/null || true
-          ls -la "$PSPDEV/psp/lib/"*io* 2>/dev/null || true
-
-          echo "=== Checking PSPSDK source build output ==="
-          find pspsdk -name 'libpspiofilemgr.a' -print
-
-          echo "=== Checking whether library exists ==="
-          find "$PSPDEV" -name 'libpspiofilemgr.a' -print
-
-      - name: Compile VBPSP
+      - name: Build NooDS
+        working-directory: upstream-noods/psp
         run: |
           make clean || true
           make
           test -s EBOOT.PBP
 
-      - name: Upload PSP executable
+      - name: Upload EBOOT.PBP
         uses: actions/upload-artifact@v4
         with:
-          name: VBPSP-EBOOT
-          path: EBOOT.PBP
+          name: NooDS-PSP-EBOOT
+          path: upstream-noods/psp/EBOOT.PBP
+          if-no-files-found: error
