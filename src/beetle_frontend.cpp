@@ -15,6 +15,9 @@ static unsigned int g_rom_size = 0;
 static unsigned int g_pad = 0;
 static unsigned int g_audio_channel = 0xFFFFFFFFu;
 static enum retro_pixel_format g_pixel_format = RETRO_PIXEL_FORMAT_0RGB1555;
+static int g_frameskip_level = 0;
+static int g_video_frame_counter = 0;
+static bool g_swap_display = false;
 static unsigned int __attribute__((aligned(16))) g_framebuffer[512 * 272];
 
 extern "C" {
@@ -63,6 +66,9 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
 {
     if (!data || !width || !height || width > 1024 || height > 448)
         return;
+    if (g_frameskip_level > 0 && (g_video_frame_counter++ % (g_frameskip_level + 1)) != 0)
+        return;
+    ++g_video_frame_counter;
 
     unsigned int out_w = width;
     unsigned int out_h = height;
@@ -77,6 +83,7 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
         const unsigned char *row = (const unsigned char *)data + sy * pitch;
         for (unsigned x = 0; x < out_w; ++x) {
             unsigned sx = (unsigned long long)x * width / out_w;
+            if (g_swap_display && width >= 2) sx = (sx < width / 2) ? sx + width / 2 : sx - width / 2;
             unsigned int r, g, b;
             if (g_pixel_format == RETRO_PIXEL_FORMAT_XRGB8888) {
                 unsigned int p = ((const unsigned int *)row)[sx];
@@ -167,8 +174,9 @@ bool vb_load_rom(const char *path)
 
 void vb_run(int frameskip, bool swap_display)
 {
-    (void)frameskip;
-    (void)swap_display;
+    g_frameskip_level = frameskip < 0 ? 0 : (frameskip > 3 ? 3 : frameskip);
+    g_video_frame_counter = 0;
+    g_swap_display = swap_display;
     if (!g_rom || !g_rom_size) return;
 
     pspDebugScreenClear();
