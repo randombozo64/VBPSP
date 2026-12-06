@@ -62,16 +62,17 @@ jobs:
       - name: Fetch Beetle VB and submodules
         run: |
           git clone --recursive --depth 1 https://github.com/libretro/beetle-vb-libretro.git beetle-vb
-          # Upstream V810 source includes boolean.h but does not use any declarations from it.
-          sed -i '/#include <boolean.h>/d' beetle-vb/mednafen/hw_cpu/v810/v810_cpu.cpp
-          sed -i '/#include <boolean.h>/d' beetle-vb/mednafen/state.h
+          # PSP's C++ compiler has bool built in; provide the legacy C compatibility header.
+          printf '#ifndef VBPSP_BOOLEAN_H\n#define VBPSP_BOOLEAN_H\n#ifndef __cplusplus\n#include <stdbool.h>\n#endif\n#endif\n' > beetle-vb/boolean.h
+          # Mednafen's V810 helpers use INLINE; define it explicitly for this toolchain.
+          sed -i 's/FLAGS+=/FLAGS+= -DINLINE=inline/' /dev/null 2>/dev/null || true
 
       - name: Build Beetle VB static core for PSP
         working-directory: beetle-vb
         run: |
           sed -i '/ifneq ($(STATIC_LINKING), 1)/i ifeq ($(platform), psp1)\nSOURCES_C += $(LIBRETRO_COMM_DIR)/compat/compat_strl.c $(LIBRETRO_COMM_DIR)/compat/compat_snprintf.c\nendif' Makefile.common
           make clean
-          make platform=psp1 FLAGS+=' -O3 -fomit-frame-pointer -fstrict-aliasing'
+          make platform=psp1 FLAGS+=' -O3 -fomit-frame-pointer -fstrict-aliasing -DINLINE=inline'
           test -s mednafen_vb_libretro_psp1.a
 
       - name: Locate PSP file I/O library
