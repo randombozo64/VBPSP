@@ -27,8 +27,8 @@ static bool g_swap = false;
 static int g_clock = 333;
 static bool g_fps_counter = false;
 static bool g_audio_enabled = true;
-static int g_3d_mode = 1;
-static const char *g_3d_modes[] = { "Original (red)", "Anaglyph", "Side-by-side", "Vertical lines", "Horizontal lines", "CyberScope" };
+static int g_3d_mode = 0;
+static const char *g_3d_modes[] = { "2D (Standard red)", "Anaglyph", "Side-by-side", "Vertical lines", "Horizontal lines", "CyberScope" };
 
 static const unsigned int DEFAULT_MAP[10] = {
     PSP_CTRL_CROSS, PSP_CTRL_CIRCLE, PSP_CTRL_START, PSP_CTRL_SELECT,
@@ -161,7 +161,7 @@ static void draw_menu(int selected) {
         if (i == 6) pspDebugScreenPrintf(": %s", g_3d_modes[g_3d_mode]);
     }
     pspDebugScreenSetTextColor(0xFF777777); pspDebugScreenSetXY(7,23);
-    pspDebugScreenPrintf("D-pad: navigate   X: select   O: back");
+    pspDebugScreenPrintf("D-pad: navigate   X: select / cycle   O: back");
     pspDebugScreenSetXY(3,25);
     pspDebugScreenPrintf("Frameskip:%d Display:%s CPU:%d FPS:%s", g_frameskip, g_swap ? "Swapped" : "Normal", g_clock, g_fps_counter ? "ON" : "OFF");
 }
