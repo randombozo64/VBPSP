@@ -21,6 +21,10 @@ static bool g_swap_display = false;
 static unsigned int __attribute__((aligned(64))) g_framebuffer[2][512 * 272];
 static unsigned int g_draw_index = 0;
 static bool g_frame_ready = false;
+static bool g_fps_enabled = false;
+static unsigned int g_fps_value = 0;
+static unsigned int g_fps_frames = 0;
+static unsigned long long g_fps_time = 0;
 
 extern "C" {
 void retro_set_environment(retro_environment_t);
@@ -61,6 +65,39 @@ static bool environment_cb(unsigned command, void *data)
         return false;
     default:
         return false;
+    }
+}
+
+static unsigned char font3x5(char c, int row)
+{
+    static const unsigned char digits[10][5] = {
+        {7,5,5,5,7},{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7},{5,5,7,1,1},
+        {7,4,7,1,7},{7,4,7,5,7},{7,1,1,1,1},{7,5,7,5,7},{7,5,7,1,7}
+    };
+    switch (c) {
+    case '0'...'9': return digits[c-'0'][row];
+    case 'F': { const unsigned char a[5]={7,4,6,4,4}; return a[row]; }
+    case 'P': { const unsigned char a[5]={6,5,6,4,4}; return a[row]; }
+    case 'S': { const unsigned char a[5]={7,4,7,1,7}; return a[row]; }
+    case ':': { const unsigned char a[5]={0,2,0,2,0}; return a[row]; }
+    default: return 0;
+    }
+}
+
+static void draw_fps_overlay(unsigned int *dst)
+{
+    if (!g_fps_enabled) return;
+    char label[16];
+    snprintf(label, sizeof(label), "FPS:%u", g_fps_value);
+    unsigned int x = 8, y = 8;
+    for (const char *p = label; *p; ++p) {
+        for (int ry=0; ry<5; ++ry) {
+            unsigned char bits = font3x5(*p, ry);
+            for (int rx=0; rx<3; ++rx)
+                if (bits & (1u << (2-rx)))
+                    dst[(y+ry)*512 + x+rx] = 0xFFFFFFFFu;
+        }
+        x += 4;
     }
 }
 
@@ -111,7 +148,7 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
             dst[(y + yoff) * 512 + x + xoff] = 0xFF000000u | (b << 16) | (g << 8) | r;
         }
     }
-    g_frame_ready = true;
+    draw_fps_overlay(dst);\n    g_frame_ready = true;
 }
 
 static int16_t g_audio_chunk[2048 * 2];
@@ -182,11 +219,11 @@ bool vb_load_rom(const char *path)
     return true;
 }
 
-void vb_run(int frameskip, bool swap_display)
+void vb_run(int frameskip, bool swap_display, bool fps_counter)
 {
     g_frameskip_level = frameskip < 0 ? 0 : (frameskip > 3 ? 3 : frameskip);
     g_video_frame_counter = 0;
-    g_swap_display = swap_display;
+    g_swap_display = swap_display;\n    g_fps_enabled = fps_counter;\n    g_fps_value = 0;\n    g_fps_frames = 0;\n    g_fps_time = sceKernelGetSystemTimeWide();
     if (!g_rom || !g_rom_size) return;
 
     pspDebugScreenClear();
