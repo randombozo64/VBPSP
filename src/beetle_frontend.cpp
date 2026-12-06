@@ -79,7 +79,9 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
     unsigned int xoff = (480 - out_w) / 2;
     unsigned int yoff = (272 - out_h) / 2;
     unsigned int *dst = g_framebuffer[g_draw_index];
-    memset(dst, 0, sizeof(g_framebuffer[0]));
+    /* Both buffers are cleared at startup. The active image rectangle is fully
+       overwritten below, so clearing the entire 512x272 buffer every frame
+       only wastes memory bandwidth on the PSP. */
     const unsigned int x_step = (width << 16) / out_w;
     const unsigned int y_step = (height << 16) / out_h;
 
