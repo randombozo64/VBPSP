@@ -65,14 +65,13 @@ jobs:
           # PSP's C++ compiler has bool built in; provide the legacy C compatibility header.
           printf '#ifndef VBPSP_BOOLEAN_H\n#define VBPSP_BOOLEAN_H\n#ifndef __cplusplus\n#include <stdbool.h>\n#endif\n#endif\n' > beetle-vb/boolean.h
           # Mednafen's V810 helpers use INLINE; define it explicitly for this toolchain.
-          sed -i 's/FLAGS+=/FLAGS+= -DINLINE=inline/' /dev/null 2>/dev/null || true
-
+          
       - name: Build Beetle VB static core for PSP
         working-directory: beetle-vb
         run: |
           sed -i '/ifneq ($(STATIC_LINKING), 1)/i ifeq ($(platform), psp1)\nSOURCES_C += $(LIBRETRO_COMM_DIR)/compat/compat_strl.c $(LIBRETRO_COMM_DIR)/compat/compat_snprintf.c\nendif' Makefile.common
           make clean
-          make platform=psp1 FLAGS+=' -O3 -fomit-frame-pointer -fstrict-aliasing -DINLINE=inline'
+          make platform=psp1 FLAGS+=' -O3 -fomit-frame-pointer -fstrict-aliasing -DINLINE=inline -I.'
           test -s mednafen_vb_libretro_psp1.a
 
       - name: Locate PSP file I/O library
