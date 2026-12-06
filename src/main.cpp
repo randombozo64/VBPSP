@@ -11,6 +11,27 @@
 PSP_MODULE_INFO("VBPSP", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 
+static int exit_callback(int, int, void *)
+{
+    sceKernelExitGame();
+    return 0;
+}
+
+static int callback_thread(SceSize, void *)
+{
+    int cbid = sceKernelCreateCallback("VBPSP Exit Callback", exit_callback, 0);
+    if (cbid >= 0) sceKernelRegisterExitCallback(cbid);
+    sceKernelSleepThreadCB();
+    return 0;
+}
+
+static void setup_callbacks()
+{
+    SceUID thid = sceKernelCreateThread("VBPSP Callback Thread", callback_thread,
+                                        0x11, 0xFA0, 0, 0);
+    if (thid >= 0) sceKernelStartThread(thid, 0, 0);
+}
+
 static int g_frameskip = 1;
 static bool g_swap = false;
 static int g_clock = 333;
@@ -48,6 +69,7 @@ static void draw_menu(int selected)
 
 int main()
 {
+    setup_callbacks();
     pspDebugScreenInit();
     sceCtrlSetSamplingCycle(0);
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
