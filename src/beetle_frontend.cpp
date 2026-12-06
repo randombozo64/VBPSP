@@ -143,10 +143,10 @@ static void draw_fps_overlay(unsigned int *dst)
     const unsigned int scale = 2;
     const unsigned int x0 = 8, y0 = 8;
     unsigned int text_w = (unsigned int)strlen(label) * 12 - 2;
-    /* Opaque dark panel keeps the enlarged white digits readable on bright scenes. */
+    /* Pure black panel with Virtual Boy red text. */
     for (unsigned y = 0; y < 20; ++y)
         for (unsigned x = 0; x < text_w + 8; ++x)
-            dst[(y0 + y) * 512 + x0 + x] = 0xFF101010u;
+            dst[(y0 + y) * 512 + x0 + x] = 0xFF000000u;
     unsigned int x = x0 + 4, y = y0 + 3;
     for (const char *p = label; *p; ++p) {
         for (int ry = 0; ry < 7; ++ry) {
@@ -155,7 +155,7 @@ static void draw_fps_overlay(unsigned int *dst)
                 if (bits & (1u << (4 - rx))) {
                     for (unsigned sy = 0; sy < scale; ++sy)
                         for (unsigned sx = 0; sx < scale; ++sx)
-                            dst[(y + ry * scale + sy) * 512 + x + rx * scale + sx] = 0xFFFFFFFFu;
+                            dst[(y + ry * scale + sy) * 512 + x + rx * scale + sx] = 0xFF0000FFu;
                 }
             }
         }
