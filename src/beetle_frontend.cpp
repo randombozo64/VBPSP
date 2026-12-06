@@ -75,6 +75,20 @@ static bool environment_cb(unsigned command, void *data)
                 var->value = "red & cyan";
                 return true;
             }
+            /* Explicit frontend defaults: preserve the red palette and avoid
+               the core's VR presentation path on this 2D PSP framebuffer. */
+            if (var->key && strcmp(var->key, "vb_color_mode") == 0) {
+                var->value = "black & red";
+                return true;
+            }
+            if (var->key && strcmp(var->key, "vb_vr") == 0) {
+                var->value = "disabled";
+                return true;
+            }
+            if (var->key && strcmp(var->key, "vb_cpu_emulation") == 0) {
+                var->value = "fast";
+                return true;
+            }
         }
         return false;
     case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
@@ -93,18 +107,21 @@ static bool environment_cb(unsigned command, void *data)
     }
 }
 
-static unsigned char font3x5(char c, int row)
+static unsigned char font5x7(char c, int row)
 {
-    static const unsigned char digits[10][5] = {
-        {7,5,5,5,7},{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7},{5,5,7,1,1},
-        {7,4,7,1,7},{7,4,7,5,7},{7,1,1,1,1},{7,5,7,5,7},{7,5,7,1,7}
+    static const unsigned char digits[10][7] = {
+        {14,17,19,21,25,17,14}, {4,12,4,4,4,4,14},
+        {14,17,1,2,4,8,31}, {30,1,1,14,1,1,30},
+        {2,6,10,18,31,2,2}, {31,16,16,30,1,1,30},
+        {6,8,16,30,17,17,14}, {31,1,2,4,8,8,8},
+        {14,17,17,14,17,17,14}, {14,17,17,15,1,2,12}
     };
     switch (c) {
     case '0'...'9': return digits[c-'0'][row];
-    case 'F': { const unsigned char a[5]={7,4,6,4,4}; return a[row]; }
-    case 'P': { const unsigned char a[5]={6,5,6,4,4}; return a[row]; }
-    case 'S': { const unsigned char a[5]={7,4,7,1,7}; return a[row]; }
-    case ':': { const unsigned char a[5]={0,2,0,2,0}; return a[row]; }
+    case 'F': { const unsigned char a[7]={31,16,16,30,16,16,16}; return a[row]; }
+    case 'P': { const unsigned char a[7]={30,17,17,30,16,16,16}; return a[row]; }
+    case 'S': { const unsigned char a[7]={15,16,16,14,1,1,30}; return a[row]; }
+    case ':': { const unsigned char a[7]={0,4,4,0,4,4,0}; return a[row]; }
     default: return 0;
     }
 }
@@ -116,13 +133,17 @@ static void draw_fps_overlay(unsigned int *dst)
     snprintf(label, sizeof(label), "FPS:%u", g_fps_value);
     unsigned int x = 8, y = 8;
     for (const char *p = label; *p; ++p) {
-        for (int ry=0; ry<5; ++ry) {
-            unsigned char bits = font3x5(*p, ry);
-            for (int rx=0; rx<3; ++rx)
-                if (bits & (1u << (2-rx)))
+        for (int ry=0; ry<7; ++ry) {
+            unsigned char bits = font5x7(*p, ry);
+            for (int rx=0; rx<5; ++rx) {
+                if (bits & (1u << (4-rx))) {
+                    if (x+rx+1 < 512 && y+ry+1 < 272)
+                        dst[(y+ry+1)*512 + x+rx+1] = 0xFF000000u;
                     dst[(y+ry)*512 + x+rx] = 0xFFFFFFFFu;
+                }
+            }
         }
-        x += 4;
+        x += 6;
     }
 }
 
@@ -136,7 +157,7 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
         ++g_fps_frames;
         unsigned long long now = sceKernelGetSystemTimeWide();
         unsigned long long elapsed = now - g_fps_time;
-        if (elapsed >= 1000000ULL) {
+        if (elapsed >= 500000ULL) {
             g_fps_value = (unsigned int)((g_fps_frames * 1000000ULL) / elapsed);
             g_fps_frames = 0;
             g_fps_time = now;
