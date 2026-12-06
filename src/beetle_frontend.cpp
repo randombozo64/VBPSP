@@ -18,7 +18,9 @@ static enum retro_pixel_format g_pixel_format = RETRO_PIXEL_FORMAT_0RGB1555;
 static int g_frameskip_level = 0;
 static int g_video_frame_counter = 0;
 static bool g_swap_display = false;
-static unsigned int __attribute__((aligned(16))) g_framebuffer[512 * 272];
+static unsigned int __attribute__((aligned(64))) g_framebuffer[2][512 * 272];
+static unsigned int g_draw_index = 0;
+static bool g_frame_ready = false;
 
 extern "C" {
 void retro_set_environment(retro_environment_t);
@@ -76,13 +78,17 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
     if (out_h > 272) { out_w = (unsigned long long)out_w * 272 / out_h; out_h = 272; }
     unsigned int xoff = (480 - out_w) / 2;
     unsigned int yoff = (272 - out_h) / 2;
-    memset(g_framebuffer, 0, sizeof(g_framebuffer));
+    unsigned int *dst = g_framebuffer[g_draw_index];
+    memset(dst, 0, sizeof(g_framebuffer[0]));
+    const unsigned int x_step = (width << 16) / out_w;
+    const unsigned int y_step = (height << 16) / out_h;
 
     for (unsigned y = 0; y < out_h; ++y) {
-        unsigned sy = (unsigned long long)y * height / out_h;
+        unsigned sy = (y * y_step) >> 16;
         const unsigned char *row = (const unsigned char *)data + sy * pitch;
-        for (unsigned x = 0; x < out_w; ++x) {
-            unsigned sx = (unsigned long long)x * width / out_w;
+        unsigned int x_accum = 0;
+        for (unsigned x = 0; x < out_w; ++x, x_accum += x_step) {
+            unsigned sx = x_accum >> 16;
             if (g_swap_display && width >= 2) sx = (sx < width / 2) ? sx + width / 2 : sx - width / 2;
             unsigned int r, g, b;
             if (g_pixel_format == RETRO_PIXEL_FORMAT_XRGB8888) {
@@ -99,9 +105,11 @@ static void video_cb(const void *data, unsigned width, unsigned height, size_t p
                 g = ((p >> 5) & 31) * 255 / 31;
                 b = (p & 31) * 255 / 31;
             }
-            g_framebuffer[(y + yoff) * 512 + x + xoff] = 0xFF000000u | (r << 16) | (g << 8) | b;
+            /* PSP 8888 framebuffer stores ABGR in the word: red is the low byte. */
+            dst[(y + yoff) * 512 + x + xoff] = 0xFF000000u | (b << 16) | (g << 8) | r;
         }
     }
+    g_frame_ready = true;
 }
 
 static int16_t g_audio_chunk[2048 * 2];
@@ -182,8 +190,10 @@ void vb_run(int frameskip, bool swap_display)
     pspDebugScreenClear();
     pspDebugScreenPrintf("Starting Beetle VB...\n");
     sceDisplaySetMode(0, 480, 272);
-    sceDisplaySetFrameBuf(g_framebuffer, 512, PSP_DISPLAY_PIXEL_FORMAT_8888, PSP_DISPLAY_SETBUF_IMMEDIATE);
+    g_draw_index = 0;
+    g_frame_ready = false;
     memset(g_framebuffer, 0, sizeof(g_framebuffer));
+    sceDisplaySetFrameBuf(g_framebuffer[1], 512, PSP_DISPLAY_PIXEL_FORMAT_8888, PSP_DISPLAY_SETBUF_IMMEDIATE);
 
     retro_set_environment(environment_cb);
     retro_set_video_refresh(video_cb);
@@ -218,7 +228,16 @@ void vb_run(int frameskip, bool swap_display)
         if ((g_pad & (PSP_CTRL_START | PSP_CTRL_SELECT)) == (PSP_CTRL_START | PSP_CTRL_SELECT)) running = false;
         else {
             retro_run();
-            sceDisplayWaitVblankStart();
+            if (g_frame_ready) {
+                /* Queue the completed back buffer for the next vertical blank. */
+                sceDisplaySetFrameBuf(g_framebuffer[g_draw_index], 512,
+                                      PSP_DISPLAY_PIXEL_FORMAT_8888, PSP_DISPLAY_SETBUF_NEXTFRAME);
+                sceDisplayWaitVblankStart();
+                g_draw_index ^= 1;
+                g_frame_ready = false;
+            } else {
+                sceDisplayWaitVblankStart();
+            }
         }
     }
 
