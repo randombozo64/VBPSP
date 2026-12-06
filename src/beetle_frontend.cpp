@@ -397,25 +397,65 @@ void vb_run(int frameskip, bool swap_display, bool fps_counter)
     if (g_audio_enabled) g_audio_channel = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, 2048, PSP_AUDIO_FORMAT_STEREO);
     SceCtrlData pad;
     bool running = true;
+    int pause_selection = 0;
+    const char *pause_items[] = { "Resume", "Save state", "Load state", "Save slot", "Audio output", "Benchmark overlay", "Exit game" };
     while (running) {
         input_poll_cb();
         unsigned int raw = g_pad;
         g_suppress_input = false;
-        if ((raw & (PSP_CTRL_START | PSP_CTRL_SELECT)) == (PSP_CTRL_START | PSP_CTRL_SELECT)) running = false;
-        else if ((raw & (PSP_CTRL_SELECT | PSP_CTRL_LEFT)) == (PSP_CTRL_SELECT | PSP_CTRL_LEFT)) {
-            g_save_slot = (g_save_slot + 2) % 3; g_state_feedback = 3; g_state_feedback_until = sceKernelGetSystemTimeWide() + 700000ULL; g_suppress_input = true;
-        } else if ((raw & (PSP_CTRL_SELECT | PSP_CTRL_RIGHT)) == (PSP_CTRL_SELECT | PSP_CTRL_RIGHT)) {
-            g_save_slot = (g_save_slot + 1) % 3; g_state_feedback = 3; g_state_feedback_until = sceKernelGetSystemTimeWide() + 700000ULL; g_suppress_input = true;
-        } else if ((raw & (PSP_CTRL_SELECT | PSP_CTRL_LTRIGGER)) == (PSP_CTRL_SELECT | PSP_CTRL_LTRIGGER)) {
-            g_state_feedback = save_state_now() ? 1 : 2; g_state_feedback_until = sceKernelGetSystemTimeWide() + 1000000ULL; g_suppress_input = true;
-        } else if ((raw & (PSP_CTRL_SELECT | PSP_CTRL_RTRIGGER)) == (PSP_CTRL_SELECT | PSP_CTRL_RTRIGGER)) {
-            g_state_feedback = load_state_now() ? 1 : 2; g_state_feedback_until = sceKernelGetSystemTimeWide() + 1000000ULL; g_suppress_input = true;
-        }
-        if (g_suppress_input) { g_pad = 0; sceKernelDelayThread(160000); }
-        else {
+        if (raw & PSP_CTRL_SELECT) {
+            g_pad = 0;
+            sceDisplayWaitVblankStart();
+            pspDebugScreenInit();
+            bool paused = true;
+            while (paused) {
+                pspDebugScreenSetBackColor(0xFF080808);
+                pspDebugScreenSetTextColor(0xFFEEEEEE);
+                pspDebugScreenClear();
+                pspDebugScreenSetXY(8, 3); pspDebugScreenSetTextColor(0xFF3030FF);
+                pspDebugScreenPrintf("VBPSP  PAUSE MENU");
+                pspDebugScreenSetTextColor(0xFFAAAAAA); pspDebugScreenSetXY(8, 5);
+                pspDebugScreenPrintf("Slot %d/3     Audio: %s     Benchmark: %s", g_save_slot + 1, g_audio_enabled ? "ON" : "OFF", g_fps_enabled ? "ON" : "OFF");
+                for (int i = 0; i < 7; ++i) {
+                    pspDebugScreenSetXY(10, 8 + i * 2);
+                    pspDebugScreenSetTextColor(i == pause_selection ? 0xFF3030FF : 0xFFEEEEEE);
+                    pspDebugScreenPrintf("%c %s", i == pause_selection ? '>' : ' ', pause_items[i]);
+                    if (i == 3) pspDebugScreenPrintf(": %d", g_save_slot + 1);
+                    if (i == 4) pspDebugScreenPrintf(": %s", g_audio_enabled ? "ON" : "OFF");
+                    if (i == 5) pspDebugScreenPrintf(": %s", g_fps_enabled ? "ON" : "OFF");
+                }
+                pspDebugScreenSetTextColor(0xFF888888); pspDebugScreenSetXY(8, 24);
+                pspDebugScreenPrintf("D-pad: move   X: choose   O/Select: resume");
+                sceCtrlReadBufferPositive(&pad, 1);
+                if (pad.Buttons & PSP_CTRL_UP) { pause_selection = (pause_selection + 6) % 7; wait_release(); }
+                else if (pad.Buttons & PSP_CTRL_DOWN) { pause_selection = (pause_selection + 1) % 7; wait_release(); }
+                else if (pad.Buttons & (PSP_CTRL_CIRCLE | PSP_CTRL_SELECT)) { wait_release(); paused = false; }
+                else if (pad.Buttons & PSP_CTRL_CROSS) {
+                    wait_release();
+                    if (pause_selection == 0) paused = false;
+                    else if (pause_selection == 1) {
+                        bool ok = save_state_now();
+                        pspDebugScreenSetXY(8, 22); pspDebugScreenPrintf(ok ? "State saved." : "Save failed.");
+                        sceKernelDelayThread(500000);
+                    } else if (pause_selection == 2) {
+                        bool ok = load_state_now();
+                        pspDebugScreenSetXY(8, 22); pspDebugScreenPrintf(ok ? "State loaded." : "Load failed / empty slot.");
+                        sceKernelDelayThread(500000);
+                    } else if (pause_selection == 3) g_save_slot = (g_save_slot + 1) % 3;
+                    else if (pause_selection == 4) g_audio_enabled = !g_audio_enabled;
+                    else if (pause_selection == 5) { g_fps_enabled = !g_fps_enabled; g_fps_value = 0; g_fps_frames = 0; g_fps_time = sceKernelGetSystemTimeWide(); }
+                    else if (pause_selection == 6) { running = false; paused = false; }
+                }
+                sceKernelDelayThread(16000);
+            }
+            wait_release();
+            if (running) {
+                sceDisplaySetFrameBuf(g_framebuffer[g_draw_index ^ 1], 512, PSP_DISPLAY_PIXEL_FORMAT_8888, PSP_DISPLAY_SETBUF_IMMEDIATE);
+                g_pad = 0;
+            }
+        } else {
             retro_run();
             if (g_frame_ready) {
-                /* Queue the completed back buffer for the next vertical blank. */
                 sceDisplaySetFrameBuf(g_framebuffer[g_draw_index], 512,
                                       PSP_DISPLAY_PIXEL_FORMAT_8888, PSP_DISPLAY_SETBUF_NEXTFRAME);
                 sceDisplayWaitVblankStart();
