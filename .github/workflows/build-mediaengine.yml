@@ -1,0 +1,59 @@
+name: Build PSP MediaEngine PRX
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      PSPDEV: /opt/pspdev
+    steps:
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl ca-certificates tar git
+
+      - name: Install PSPDEV
+        run: |
+          curl -fL https://github.com/pspdev/pspdev/releases/latest/download/pspdev-ubuntu-latest-x86_64.tar.gz -o pspdev.tar.gz
+          sudo mkdir -p /opt
+          sudo tar -xzf pspdev.tar.gz -C /opt
+          echo "/opt/pspdev/bin" >> "$GITHUB_PATH"
+          COMPILER=$(find /opt/pspdev -type f -name psp-gcc | head -n 1)
+          test -n "$COMPILER"
+          echo "$(dirname "$COMPILER")" >> "$GITHUB_PATH"
+          test -x /opt/pspdev/bin/psp-pacman || find /opt/pspdev -type f -name psp-pacman -executable | head -n 1
+
+      - name: Install PSP SDK libraries
+        run: |
+          psp-pacman -Sy --noconfirm
+          psp-pacman -S --noconfirm psp-libraries
+
+      - name: Fetch official MediaEngine source
+        run: |
+          git clone --depth 1 https://github.com/pspdev/MediaEngine.git MediaEngine
+          test -s MediaEngine/main.c
+          test -s MediaEngine/me_stub.S
+          test -s MediaEngine/exports.exp
+
+      - name: Build kernel PRX
+        working-directory: MediaEngine
+        run: |
+          # Remove a developer-specific library path from upstream's Makefile.
+          sed -i '/^LIBDIR = \.\.\/\.\.\/\.\.\/Projects\/PSP\/SDK\/lib$/d' Makefile
+          make clean || true
+          make V=1
+          test -s mediaengine.prx
+          file mediaengine.prx
+          ls -lh mediaengine.prx
+
+      - name: Upload MediaEngine PRX
+        uses: actions/upload-artifact@v4
+        with:
+          name: mediaengine-prx-UNTESTED
+          path: MediaEngine/mediaengine.prx
+          if-no-files-found: error
