@@ -112,6 +112,9 @@ jobs:
               path.write_text(data)
           PY
 
+      - name: Install DS-inspired front end
+        run: python3 gui_patch.py upstream-noods
+
       - name: Build NooDS
         working-directory: upstream-noods/psp
         run: |
