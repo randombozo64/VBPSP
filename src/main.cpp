@@ -26,6 +26,7 @@ static int g_frameskip = 1;
 static bool g_swap = false;
 static int g_clock = 333;
 static bool g_fps_counter = false;
+static bool g_audio_enabled = true;
 static int g_3d_mode = 1;
 static const char *g_3d_modes[] = { "Original (red)", "Anaglyph", "Side-by-side", "Vertical lines", "Horizontal lines", "CyberScope" };
 
@@ -152,11 +153,12 @@ static void draw_menu(int selected) {
     pspDebugScreenSetBackColor(0xFF080808); pspDebugScreenSetTextColor(0xFFEEEEEE); pspDebugScreenClear();
     pspDebugScreenSetXY(7,2); pspDebugScreenSetTextColor(0xFF3030FF); pspDebugScreenPrintf("VIRTUAL BOY PSP");
     pspDebugScreenSetTextColor(0xFFAAAAAA); pspDebugScreenSetXY(7,3); pspDebugScreenPrintf("PSP-3000 / ARK-5 edition");
-    const char *items[] = {"Load ROM", "Frame skip", "Swap display", "CPU clock", "FPS counter", "Display mode", "Controls / Mapping", "About / Exit"};
-    for (int i=0; i<8; ++i) {
+    const char *items[] = {"Load ROM", "Frame skip", "Swap display", "CPU clock", "FPS counter", "Audio output", "Display mode", "Controls / Mapping", "About / Exit"};
+    for (int i=0; i<9; ++i) {
         pspDebugScreenSetXY(7,6+i*2); pspDebugScreenSetTextColor(i == selected ? 0xFF3030FF : 0xFFBBBBBB);
         pspDebugScreenPrintf("%s %s", i == selected ? ">" : " ", items[i]);
-        if (i == 5) pspDebugScreenPrintf(": %s", g_3d_modes[g_3d_mode]);
+        if (i == 5) pspDebugScreenPrintf(": %s", g_audio_enabled ? "ON" : "OFF");
+        if (i == 6) pspDebugScreenPrintf(": %s", g_3d_modes[g_3d_mode]);
     }
     pspDebugScreenSetTextColor(0xFF777777); pspDebugScreenSetXY(7,23);
     pspDebugScreenPrintf("D-pad: navigate   X: select   O: back");
@@ -171,8 +173,8 @@ int main() {
     while (1) {
         if (redraw_menu) { draw_menu(selected); redraw_menu = false; }
         sceCtrlReadBufferPositive(&pad, 1);
-        if (pad.Buttons & PSP_CTRL_UP) { selected = (selected + 7) % 8; wait_release(); redraw_menu = true; }
-        else if (pad.Buttons & PSP_CTRL_DOWN) { selected = (selected + 1) % 8; wait_release(); redraw_menu = true; }
+        if (pad.Buttons & PSP_CTRL_UP) { selected = (selected + 8) % 9; wait_release(); redraw_menu = true; }
+        else if (pad.Buttons & PSP_CTRL_DOWN) { selected = (selected + 1) % 9; wait_release(); redraw_menu = true; }
         else if (pad.Buttons & PSP_CTRL_CROSS) {
             wait_release();
             if (selected == 0) {
@@ -186,9 +188,10 @@ int main() {
             else if (selected == 2) { g_swap = !g_swap; redraw_menu = true; }
             else if (selected == 3) { g_clock = (g_clock == 333) ? 300 : 333; scePowerSetClockFrequency(g_clock, g_clock, g_clock/2); redraw_menu = true; }
             else if (selected == 4) { g_fps_counter = !g_fps_counter; redraw_menu = true; }
-            else if (selected == 5) { g_3d_mode = (g_3d_mode + 1) % 6; redraw_menu = true; }
-            else if (selected == 6) { controls_menu(); redraw_menu = true; }
-            else if (selected == 7) {
+            else if (selected == 5) { g_audio_enabled = !g_audio_enabled; vb_set_audio_enabled(g_audio_enabled); redraw_menu = true; }
+            else if (selected == 6) { g_3d_mode = (g_3d_mode + 1) % 6; redraw_menu = true; }
+            else if (selected == 7) { controls_menu(); redraw_menu = true; }
+            else if (selected == 8) {
                 pspDebugScreenClear(); pspDebugScreenPrintf("VBPSP development build\n\nX: return   O: exit\n");
                 sceCtrlReadBufferPositive(&pad, 1);
                 while (!(pad.Buttons & PSP_CTRL_CROSS) && !(pad.Buttons & PSP_CTRL_CIRCLE)) { sceCtrlReadBufferPositive(&pad, 1); sceKernelDelayThread(16000); }
