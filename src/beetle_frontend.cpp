@@ -257,7 +257,12 @@ bool vb_load_rom(const char *path)
     return true;
 }
 
-void vb_set_3d_mode(int mode)\n{\n    g_3d_mode = mode < 0 ? 0 : (mode > 4 ? 4 : mode);\n}\n\nvoid vb_run(int frameskip, bool swap_display, bool fps_counter)
+void vb_set_3d_mode(int mode)
+{
+    g_3d_mode = mode < 0 ? 0 : (mode > 4 ? 4 : mode);
+}
+
+void vb_run(int frameskip, bool swap_display, bool fps_counter)
 {
     g_frameskip_level = frameskip < 0 ? 0 : (frameskip > 3 ? 3 : frameskip);
     g_video_frame_counter = 0;
