@@ -1,10 +1,9 @@
 
 TARGET = VBPSP
 
-OBJS = src/main.o \
-       src/rom_browser.o \
-       src/vb_core.o \
-       src/vb_cpu.o
+OBJS = src/main.o \\
+       src/rom_browser.o \\
+       src/beetle_frontend.o
 
 INCDIR =
 
