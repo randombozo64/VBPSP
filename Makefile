@@ -7,7 +7,7 @@ OBJS = src/main.o \
 
 INCDIR =
 
-CFLAGS = -O2 -G0 -Wall -Wextra -std=c++11
+CFLAGS = -O3 -G0 -fomit-frame-pointer -Wall -Wextra -std=c++11
 CXXFLAGS = $(CFLAGS)
 ASFLAGS = $(CFLAGS)
 
