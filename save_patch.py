@@ -29,7 +29,7 @@ if "isNewSuperMarioBros()" not in header:
         raise SystemExit("Could not find public NDS save-size getter")
     header = header.replace(
         getter,
-        getter + "\n        bool isNewSuperMarioBros() const { return RomHeader[0x0C] == 'A' && RomHeader[0x0D] == '2' && RomHeader[0x0E] == 'D'; }",
+        getter + "\n        const char *getNdsGameTitle() const { return (const char*)RomHeader; }\n        const char *getNdsGameCode() const { return (const char*)&RomHeader[0x0C]; }\n        bool isNewSuperMarioBros() const { return (RomHeader[0x0C] == 'A' && RomHeader[0x0D] == '2' && RomHeader[0x0E] == 'D') || memcmp(RomHeader, \"NEW SUPER\", 9) == 0; }",
         1
     )
 
@@ -220,7 +220,7 @@ cpp = cpp.replace(old_guard, new_guard, 1)
 main_path = root / "psp/main.cpp"
 main = main_path.read_text()
 core_marker = 'core = new Core(rom_filename);'
-core_replacement = core_marker + '\n  if (core->cartridge.isNewSuperMarioBros()) {\n      memory = 2;\n      WriteLog("Detected New Super Mario Bros: using 8KB EEPROM save");\n  }'
+core_replacement = core_marker + '\\n  char headerInfo[96];\\n  snprintf(headerInfo, sizeof(headerInfo), "NDS title: %.12s / game code: %.4s", core->cartridge.getNdsGameTitle(), core->cartridge.getNdsGameCode());\\n  WriteLog(headerInfo);\\n  if (core->cartridge.isNewSuperMarioBros()) {\\n      memory = 2;\\n      WriteLog("Detected New Super Mario Bros: using 8KB EEPROM save");\\n  } else {\\n      WriteLog("NSMB auto-detection did not match; keeping configured save size");\\n  }'
 if core_marker not in main:
     raise SystemExit("Could not add New Super Mario Bros save-type detection")
 main = main.replace(core_marker, core_replacement, 1)
